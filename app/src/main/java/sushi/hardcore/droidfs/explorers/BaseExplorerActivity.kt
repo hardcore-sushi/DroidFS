@@ -108,6 +108,19 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
         mapFolders = sharedPrefs.getBoolean("map_folders", true)
         loadUnsafeFeatures()
         currentSortOrderIndex = resources.getStringArray(R.array.sort_orders_values).indexOf(sharedPrefs.getString(Constants.SORT_ORDER_KEY, "name"))
+        onBackPressedDispatcher.addCallback(this) {
+            if (explorerAdapter.selectedItems.isEmpty()) {
+                val parentPath = PathUtils.getParentPath(currentDirectoryPath)
+                if (parentPath == currentDirectoryPath) {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                } else {
+                    changeCurrentDirectory(parentPath)
+                }
+            } else {
+                unselectAll()
+            }
+        }
         init()
         recycler_view_explorer = findViewById(R.id.recycler_view_explorer)
         refresher = findViewById(R.id.refresher)
@@ -138,19 +151,6 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
         isUsingListLayout = sharedPrefs.getBoolean("useListLayout", true)
         layoutIcon = findViewById(R.id.layout_icon)
         setRecyclerViewLayout()
-        onBackPressedDispatcher.addCallback(this) {
-            if (explorerAdapter.selectedItems.isEmpty()) {
-                val parentPath = PathUtils.getParentPath(currentDirectoryPath)
-                if (parentPath == currentDirectoryPath) {
-                    isEnabled = false
-                    onBackPressedDispatcher.onBackPressed()
-                } else {
-                    changeCurrentDirectory(parentPath)
-                }
-            } else {
-                unselectAll()
-            }
-        }
         layoutIcon.setOnClickListener {
             isUsingListLayout = !isUsingListLayout
             setRecyclerViewLayout()
