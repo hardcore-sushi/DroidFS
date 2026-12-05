@@ -1,5 +1,6 @@
 package sushi.hardcore.droidfs.explorers
 
+import android.annotation.SuppressLint
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -11,6 +12,8 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.addCallback
+import androidx.appcompat.view.menu.MenuBuilder
+import androidx.appcompat.widget.SearchView
 import androidx.core.view.isVisible
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -25,6 +28,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
@@ -62,7 +66,7 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
     protected var volumeId = -1
     protected lateinit var encryptedVolume: EncryptedVolume
     private lateinit var volumeName: String
-    private lateinit var explorerViewModel: ExplorerViewModel
+    protected lateinit var explorerViewModel: ExplorerViewModel
     protected var currentDirectoryPath: String = ""
         set(value) {
             field = value
@@ -71,7 +75,9 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
         }
     protected lateinit var fileOperationService: FileOperationService
     protected val activityScope = MainScope()
-    private var directoryRefreshJob: Job? = null
+    private var contentLoadingJob: Job? = null
+    protected var updateMenuOnSelectionChange = true
+    protected lateinit var menu: Menu
     protected lateinit var explorerElements: MutableList<ExplorerElement>
     protected lateinit var explorerAdapter: ExplorerElementAdapter
     protected lateinit var app: VolumeManagerApp
@@ -87,6 +93,7 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
     private lateinit var numberOfFilesText: TextView
     private lateinit var numberOfFoldersText: TextView
     private lateinit var totalSizeText: TextView
+    private var fab: View? = null
     protected val fileShare by lazy { FileShare(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -110,6 +117,7 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
         numberOfFilesText = findViewById(R.id.number_of_files_text)
         numberOfFoldersText = findViewById(R.id.number_of_folders_text)
         totalSizeText = findViewById(R.id.total_size_text)
+        fab = findViewById(R.id.fab)
         setSupportActionBar(findViewById(R.id.toolbar))
         title = ""
         setVolumeNameTitle()
@@ -137,7 +145,7 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
                     isEnabled = false
                     onBackPressedDispatcher.onBackPressed()
                 } else {
-                    changeCurrentDirectory(PathUtils.getParentPath(currentDirectoryPath))
+                    changeCurrentDirectory(parentPath)
                 }
             } else {
                 unselectAll()
@@ -155,7 +163,7 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
         refresher.setOnRefreshListener {
             val prefix = if (currentDirectoryPath == "/") "/" else "$currentDirectoryPath/"
             app.volumeManager.evictImageCache(volumeId) { it.startsWith(prefix) }
-            refreshCurrentDirectory()
+            loadContent()
             refresher.isRefreshing = false
         }
         bindFileOperationService()
@@ -166,6 +174,7 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
 
     class ExplorerViewModel: ViewModel() {
         var currentDirectoryPath = "/"
+        var searchQuery = ""
     }
 
     private fun setRecyclerViewLayout() {
@@ -294,6 +303,9 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
         } else {
             supportActionBar?.title = getString(R.string.elements_selected, size, explorerElements.count { !it.isParentFolder })
         }
+        if (updateMenuOnSelectionChange && ::menu.isInitialized) {
+            onPrepareOptionsMenu(menu)
+        }
     }
 
     override fun onExplorerElementClick(position: Int) {
@@ -324,24 +336,53 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
                 else -> showOpenAsDialog(explorerElements[position])
             }
         }
-        invalidateOptionsMenu()
     }
 
-    override fun onExplorerElementLongClick(position: Int) {
-        invalidateOptionsMenu()
-    }
+    override fun onExplorerElementLongClick(position: Int) {}
 
-    protected fun unselectAll(notifyChange: Boolean = true) {
-        explorerAdapter.unSelectAll(notifyChange)
-        invalidateOptionsMenu()
+    protected fun unselectAll(notifyChange: Boolean = true) = explorerAdapter.unSelectAll(notifyChange)
+
+    protected fun unselectAllAsyncMenuUpdate() {
+        updateMenuOnSelectionChange = false
+        unselectAll()
+        updateMenuOnSelectionChange = true
+        recycler_view_explorer.post {
+            onPrepareOptionsMenu(menu)
+        }
     }
 
     private fun displayExplorerElements() {
         ExplorerElement.sortBy(sortOrderValues[currentSortOrderIndex], foldersFirst, explorerElements)
+        explorerAdapter.explorerElements = explorerElements
+    }
+
+    private suspend fun setExplorerElements(explorerElements: MutableList<ExplorerElement>) {
+        this.explorerElements = explorerElements
+        textDirEmpty.visibility = if (explorerElements.isEmpty()) View.VISIBLE else View.GONE
+        displayNumberOfElements(numberOfFilesText, R.string.one_file, R.string.multiple_files, explorerElements.count { it.isRegularFile })
+        displayNumberOfElements(numberOfFoldersText, R.string.one_folder, R.string.multiple_folders, explorerElements.count { it.isDirectory })
+        var totalSize: Long = 0
+        // In search mode, explorerElements can contain both a directory and
+        // its child. In this case, the following simple algorithm would count
+        // its size twice. To avoid implementing a more complex and costly
+        // algorithm, we just skip recursion in search mode.
+        if (mapFolders && explorerViewModel.searchQuery.isEmpty()) {
+            withContext(Dispatchers.IO) {
+                explorerElements.filter { !it.isParentFolder }.forEach { element ->
+                    if (element.isDirectory) {
+                        recursiveSetSize(element)
+                    }
+                    totalSize += element.stat.size
+                }
+            }
+        } else {
+            totalSize = explorerElements.filter { !it.isParentFolder }.sumOf { it.stat.size }
+        }
+        totalSizeText.text = getString(R.string.total_size, PathUtils.formatSize(totalSize))
         unselectAll(false)
+        displayExplorerElements()
         loader.isVisible = false
         recycler_view_explorer.isVisible = true
-        explorerAdapter.explorerElements = explorerElements
     }
 
     private suspend fun recursiveSetSize(directory: ExplorerElement) {
@@ -351,6 +392,131 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
                 recursiveSetSize(child)
             }
             directory.stat.size += child.stat.size
+        }
+    }
+
+    private suspend fun recursiveSearchExplorerElements(
+        rootPath: String,
+        query: String,
+        results: MutableList<ExplorerElement>,
+        path: String = rootPath
+    ) {
+        yield()
+        val children = encryptedVolume.readDir(path) ?: return
+        results.addAll(children.filter { it.name.contains(query, ignoreCase = true) }
+            .onEach { it.displayName = PathUtils.getRelativePath(rootPath, it.fullPath) }
+            .toMutableList())
+        for (child in children.filter { it.isDirectory }) {
+            recursiveSearchExplorerElements(rootPath, query, results, child.fullPath)
+        }
+    }
+
+    protected fun loadContent(onDisplayed: (() -> Unit)? = null) {
+        val previousJob = contentLoadingJob
+        contentLoadingJob = lifecycleScope.launch {
+            previousJob?.cancelAndJoin()
+            recycler_view_explorer.isVisible = false
+            loader.isVisible = true
+            val query = explorerViewModel.searchQuery
+            val directory = currentDirectoryPath
+            val elements = withContext(Dispatchers.IO) {
+                if (query.isEmpty()) {
+                    encryptedVolume.readDir(directory)?.also {
+                        if (directory != "/") {
+                            it.add(
+                                0,
+                                ExplorerElement("..", Stat.parentFolderStat(), parentPath = directory)
+                            )
+                        }
+                    }
+                } else {
+                    mutableListOf<ExplorerElement>().also {
+                        recursiveSearchExplorerElements(directory, query, it)
+                    }
+                }
+            } ?: return@launch
+            ensureActive()
+            setExplorerElements(elements)
+            onDisplayed?.invoke()
+        }
+    }
+
+    protected fun clearSearch(restoreDirectory: Boolean = true) {
+        explorerViewModel.searchQuery = ""
+        contentLoadingJob?.cancel()
+        if (restoreDirectory) {
+            loadContent()
+        }
+    }
+
+    private fun setupSearchView(item: MenuItem) {
+        val view = item.actionView as SearchView
+        view.maxWidth = resources.displayMetrics.widthPixels
+        view.queryHint = getString(R.string.search_hint)
+        view.setOnQueryTextListener(object : SearchView.OnQueryTextListener {
+            override fun onQueryTextSubmit(query: String?): Boolean {
+                view.clearFocus()
+                return true
+            }
+            override fun onQueryTextChange(query: String): Boolean {
+                if (query.isEmpty()) {
+                    // During configuration changes, this is called with an
+                    // empty query even if the field is not actually empty. We
+                    // have to re-fetch the query of the newly inflated view
+                    // to make sure it is actually empty.
+                    view.post {
+                        // When expanding the search bar, onQueryTextChange()
+                        // is called with an empty string. To avoid triggering
+                        // a directory refresh, we don't call clearSearch() if
+                        // the viewModel's query is already empty.
+                        if ((menu.findItem(R.id.search).actionView as SearchView).query.isEmpty() && explorerViewModel.searchQuery.isNotEmpty()) {
+                            textDirEmpty.setText(R.string.dir_empty)
+                            clearSearch()
+                        }
+                    }
+                } else {
+                    textDirEmpty.setText(R.string.no_search_results)
+                    explorerViewModel.searchQuery = query
+                    loadContent()
+                }
+                return true
+            }
+        })
+        // fix AppCompat bug not triggering the hiding of action menu items
+        item.setOnActionExpandListener(object : MenuItem.OnActionExpandListener {
+            override fun onMenuItemActionExpand(item: MenuItem): Boolean {
+                fab?.isVisible = false
+                view.post {
+                    onPrepareOptionsMenu(menu)
+                    @SuppressLint("RestrictedApi")
+                    (menu as MenuBuilder).onItemsChanged(true)
+                }
+                return true
+            }
+            override fun onMenuItemActionCollapse(item: MenuItem): Boolean {
+                if (explorerAdapter.selectedItems.isNotEmpty()) {
+                    // When pressing back while the search bar is focused, the
+                    // default onBackPressedDispatcher callback is not called,
+                    // but this one is. So we have to hook it to clear the
+                    // current selection instead of cancelling the whole
+                    // search. As a side effect, calling collapseActionView()
+                    // before unselectAll() would only clear selection, not
+                    // cancel the search.
+                    unselectAll()
+                    return false
+                }
+                fab?.isVisible = true
+                view.post {
+                    onPrepareOptionsMenu(menu)
+                    @SuppressLint("RestrictedApi")
+                    (menu as MenuBuilder).onItemsChanged(true)
+                }
+                return true
+            }
+        })
+        if (explorerViewModel.searchQuery.isNotEmpty()) {
+            item.expandActionView()
+            view.setQuery(explorerViewModel.searchQuery, false)
         }
     }
 
@@ -370,44 +536,13 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
     }
 
     protected fun changeCurrentDirectory(path: String) {
-        currentDirectoryPath = path
-        refreshCurrentDirectory {
-            recycler_view_explorer.scrollToPosition(0)
+        if (explorerViewModel.searchQuery.isNotEmpty()) {
+            clearSearch(false)
+            menu.findItem(R.id.search).collapseActionView()
         }
-    }
-
-    protected fun refreshCurrentDirectory(onDisplayed: (() -> Unit)? = null) {
-        val previousJob = directoryRefreshJob
-        directoryRefreshJob = lifecycleScope.launch {
-            previousJob?.cancelAndJoin()
-            recycler_view_explorer.isVisible = false
-            loader.isVisible = true
-            explorerElements = encryptedVolume.readDir(currentDirectoryPath) ?: return@launch
-            if (currentDirectoryPath != "/") {
-                explorerElements.add(
-                    0,
-                    ExplorerElement("..", Stat.parentFolderStat(), parentPath = currentDirectoryPath)
-                )
-            }
-            textDirEmpty.visibility = if (explorerElements.size == 0) View.VISIBLE else View.GONE
-            displayNumberOfElements(numberOfFilesText, R.string.one_file, R.string.multiple_files, explorerElements.count { it.isRegularFile })
-            displayNumberOfElements(numberOfFoldersText, R.string.one_folder, R.string.multiple_folders, explorerElements.count { it.isDirectory })
-            var totalSize: Long = 0
-            if (mapFolders) {
-                withContext(Dispatchers.IO) {
-                    for (element in explorerElements) {
-                        if (element.isDirectory) {
-                            recursiveSetSize(element)
-                        }
-                        totalSize += element.stat.size
-                    }
-                }
-            } else {
-                totalSize = explorerElements.filter { !it.isParentFolder }.sumOf { it.stat.size }
-            }
-            displayExplorerElements()
-            totalSizeText.text = getString(R.string.total_size, PathUtils.formatSize(totalSize))
-            onDisplayed?.invoke()
+        currentDirectoryPath = path
+        loadContent {
+            recycler_view_explorer.scrollToPosition(0)
         }
     }
 
@@ -434,8 +569,7 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
                         .setPositiveButton(R.string.ok, null)
                         .show()
             } else {
-                refreshCurrentDirectory()
-                invalidateOptionsMenu()
+                loadContent()
             }
         }
     }
@@ -446,16 +580,12 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
             .show()
     }
 
-    protected fun checkPathOverwrite(items: List<OperationFile>, dstDirectoryPath: String, callback: (List<OperationFile>?) -> Unit) {
-        val srcDirectoryPath = items[0].parentPath
+    protected fun checkPathOverwrite(items: List<OperationFile>, callback: (List<OperationFile>?) -> Unit) {
         val dstPaths = HashSet<String>()
         for (i in items.indices) {
-            if (items[i].dstPath == null) {
-                items[i].dstPath = PathUtils.pathJoin(dstDirectoryPath, PathUtils.getRelativePath(srcDirectoryPath, items[i].srcPath))
-            }
             val collision = items[i].dstPath in dstPaths
-            if (items[i].overwriteConfirmed || !(collision || encryptedVolume.pathExists(items[i].dstPath!!))) {
-                dstPaths.add(items[i].dstPath!!)
+            if (items[i].overwriteConfirmed || !(collision || encryptedVolume.pathExists(items[i].dstPath))) {
+                dstPaths.add(items[i].dstPath)
             } else {
                 MaterialAlertDialogBuilder(this)
                     .setTitle(R.string.warning)
@@ -473,21 +603,22 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
                     ))
                     .setPositiveButton(R.string.yes) {_, _ ->
                         items[i].overwriteConfirmed = true
-                        checkPathOverwrite(items, dstDirectoryPath, callback)
+                        checkPathOverwrite(items, callback)
                     }
                     .setNegativeButton(R.string.no) { _, _ ->
                         EditTextDialog(this, R.string.enter_new_name)
                             .setSelectedText(items[i].name)
                             .onSubmit {
-                                items[i].dstPath = PathUtils.pathJoin(dstDirectoryPath, PathUtils.getRelativePath(srcDirectoryPath, items[i].parentPath), it)
+                                val newDstPath = PathUtils.pathJoin(PathUtils.getParentPath(items[i].dstPath), it)
                                 if (items[i].isDirectory) {
                                     for (j in items.indices) {
-                                        if (PathUtils.isChildOf(items[j].srcPath, items[i].srcPath)) {
-                                            items[j].dstPath = PathUtils.pathJoin(items[i].dstPath!!, PathUtils.getRelativePath(items[i].srcPath, items[j].srcPath))
+                                        if (PathUtils.isChildOf(items[j].dstPath, items[i].dstPath)) {
+                                            items[j].dstPath = PathUtils.pathJoin(newDstPath, PathUtils.getRelativePath(items[i].dstPath, items[j].dstPath))
                                         }
                                     }
                                 }
-                                checkPathOverwrite(items, dstDirectoryPath, callback)
+                                items[i].dstPath = newDstPath
+                                checkPathOverwrite(items, callback)
                             }
                             .setOnCancelListener {
                                 callback(null)
@@ -542,16 +673,16 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
                 items.clear()
                 break
             } else {
-                items.add(OperationFile(PathUtils.pathJoin(currentDirectoryPath, fileName), Stat.S_IFREG))
+                items.add(OperationFile(null, Stat.S_IFREG, PathUtils.pathJoin(currentDirectoryPath, fileName)))
             }
         }
         if (items.size > 0) {
-            checkPathOverwrite(items, currentDirectoryPath) { checkedItems ->
+            checkPathOverwrite(items) { checkedItems ->
                 checkedItems?.let {
                     activityScope.launch {
-                        val result = fileOperationService.importFilesFromUris(volumeId, checkedItems.map { it.dstPath!! }, uris)
+                        val result = fileOperationService.importFilesFromUris(volumeId, checkedItems.map { it.dstPath }, uris)
                         onTaskResult(result, R.string.import_failed, onSuccess = callback)
-                        refreshCurrentDirectory()
+                        loadContent()
                     }
                 }
             }
@@ -570,7 +701,7 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
                 val dstPath = if (newName.startsWith("/")) {
                     newName
                 } else {
-                    PathUtils.pathJoin(currentDirectoryPath, newName)
+                    PathUtils.pathJoin(element.parentPath, newName)
                 }
                 val lastComponent = newName.substringAfterLast('/')
                 // if a directory is explicitly requested, rename into it with the original file name
@@ -621,13 +752,17 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
         } else {
             val normalizedPath = PathUtils.normalizePath(dstPath)
             app.volumeManager.evictImageCache(volumeId) { it == normalizedPath }
-            refreshCurrentDirectory() {
-                invalidateOptionsMenu()
-            }
+            loadContent()
         }
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
+        this.menu = menu
+        setupSearchView(menu.findItem(R.id.search))
+        return true
+    }
+
+    override fun onPrepareOptionsMenu(menu: Menu): Boolean {
         menu.findItem(R.id.rename).isVisible = false
         menu.findItem(R.id.open_as)?.isVisible = false
         if (usf_open){
@@ -637,6 +772,7 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
         menu.findItem(R.id.sort).isVisible = noItemSelected
         menu.findItem(R.id.lock).isVisible = noItemSelected
         menu.findItem(R.id.close).isVisible = noItemSelected
+        menu.findItem(R.id.search).isVisible = noItemSelected
         supportActionBar?.setDisplayHomeAsUpEnabled(!noItemSelected)
         if (!noItemSelected) {
             if (explorerAdapter.selectedItems.size == 1) {
@@ -649,7 +785,7 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
                 }
             }
         }
-        return super.onCreateOptionsMenu(menu)
+        return true
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
@@ -663,8 +799,8 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
                         .setTitle(R.string.sort_order)
                         .setSingleChoiceItems(sortOrderEntries, currentSortOrderIndex) { dialog, which ->
                             currentSortOrderIndex = which
-                            // displayExplorerElements must not be called while a refresh is running
-                            if (directoryRefreshJob?.isActive != true) {
+                            // displayExplorerElements must not be called while a content loading job is running
+                            if (contentLoadingJob?.isActive != true) {
                                 displayExplorerElements()
                             }
                             val sharedPrefsEditor = sharedPrefs.edit()
@@ -689,7 +825,7 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
                 if (usf_open){
                     val explorerElement = explorerElements[explorerAdapter.selectedItems.first()]
                     openWithExternalApp(explorerElement.fullPath, explorerElement.stat.size)
-                    unselectAll()
+                    unselectAllAsyncMenuUpdate()
                 }
                 true
             }
@@ -717,6 +853,6 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
         if (app.isStartingExternalApp) {
             TemporaryFileProvider.instance.wipe()
         }
-        refreshCurrentDirectory()
+        loadContent()
     }
 }

@@ -62,15 +62,16 @@
 
     <item
         android:id="@+id/validate"
-        app:showAsAction="ifRoom"
+        app:showAsAction="always"
         android:visible="false"
         android:icon="@drawable/icon_paste"/>
 
     <item
-        android:id="@+id/sort"
-        app:showAsAction="ifRoom"
-        android:title="@string/sort_by"
-        android:icon="@drawable/icon_sort"
+        android:id="@+id/search"
+        app:showAsAction="always|collapseActionView"
+        app:actionViewClass="androidx.appcompat.widget.SearchView"
+        android:title="@string/search"
+        android:icon="@drawable/icon_search"
         app:iconTint="?attr/menuIconColor"/>
 
     <item
@@ -85,6 +86,13 @@
         app:showAsAction="ifRoom"
         android:title="@string/close_volume"
         android:icon="@drawable/icon_close"
+        app:iconTint="?attr/menuIconColor"/>
+
+    <item
+        android:id="@+id/sort"
+        app:showAsAction="ifRoom"
+        android:title="@string/sort_by"
+        android:icon="@drawable/icon_sort"
         app:iconTint="?attr/menuIconColor"/>
 
     <item

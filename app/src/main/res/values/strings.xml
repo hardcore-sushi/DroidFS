@@ -161,6 +161,9 @@
     <string name="open_tree_failed">No file explorer found. Please install one and retry.</string>
     <string name="close_volume">Close volume</string>
     <string name="sort_by">Sort By</string>
+    <string name="search">Search</string>
+    <string name="search_hint">Search file names</string>
+    <string name="no_search_results">No matches</string>
     <string name="cut">Cut</string>
     <string name="map_folders">Map folders</string>
     <string name="map_folders_summary">Recursively map folders to calculate their sizes (you should disable this when opening large volumes)</string>

@@ -447,16 +447,16 @@ class FileOperationService : Service() {
             for (i in items.indices) {
                 yield()
                 if (items[i].isDirectory) {
-                    if (!encryptedVolume.pathExists(items[i].dstPath!!)) {
-                        if (!encryptedVolume.mkdir(items[i].dstPath!!)) {
+                    if (!encryptedVolume.pathExists(items[i].dstPath)) {
+                        if (!encryptedVolume.mkdir(items[i].dstPath)) {
                             failedItem = items[i].srcPath
                         }
                     }
                 } else {
-                    if (!copyFile(encryptedVolume, items[i].srcPath, items[i].dstPath!!, srcEncryptedVolume)) {
+                    if (!copyFile(encryptedVolume, items[i].srcPath!!, items[i].dstPath, srcEncryptedVolume)) {
                         failedItem = items[i].srcPath
                     }
-                    toEvict.add(items[i].dstPath!!)
+                    toEvict.add(items[i].dstPath)
                 }
                 if (failedItem == null) {
                     updateNotificationProgress(taskId, i+1, items.size)
@@ -477,12 +477,12 @@ class FileOperationService : Service() {
             var failedItem: String? = null
             val toEvict = HashSet<String>()
             for ((i, item) in toMove.withIndex()) {
-                if (!encryptedVolume.rename(item.srcPath, item.dstPath!!)) {
+                if (!encryptedVolume.rename(item.srcPath!!, item.dstPath)) {
                     failedItem = item.srcPath
                     break
                 } else {
                     if (!item.isDirectory) {
-                        toEvict.add(item.dstPath!!)
+                        toEvict.add(item.dstPath)
                     }
                     updateNotificationProgress(taskId, i+1, total)
                 }

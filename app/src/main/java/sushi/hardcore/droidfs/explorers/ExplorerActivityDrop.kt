@@ -24,8 +24,12 @@ class ExplorerActivityDrop : BaseExplorerActivity() {
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.explorer_drop, menu)
-        val result = super.onCreateOptionsMenu(menu)
-        menu.findItem(R.id.validate).isVisible = explorerAdapter.selectedItems.isEmpty()
+        return super.onCreateOptionsMenu(menu)
+    }
+
+    override fun onPrepareOptionsMenu(menu: Menu): Boolean {
+        val result = super.onPrepareOptionsMenu(menu)
+        menu.findItem(R.id.validate).isVisible = explorerAdapter.selectedItems.isEmpty() && !menu.findItem(R.id.search).isActionViewExpanded
         return result
     }
 
@@ -91,7 +95,7 @@ class ExplorerActivityDrop : BaseExplorerActivity() {
     }
 
     private fun onImported() {
-        refreshCurrentDirectory()
+        loadContent()
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.success_import)
             .setMessage(R.string.success_import_msg)

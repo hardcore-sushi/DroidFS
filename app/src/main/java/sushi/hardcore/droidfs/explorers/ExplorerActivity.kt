@@ -20,9 +20,11 @@ import sushi.hardcore.droidfs.R
 import sushi.hardcore.droidfs.SettingsActivity
 import sushi.hardcore.droidfs.adapters.IconTextDialogAdapter
 import sushi.hardcore.droidfs.file_operations.OperationFile
+import sushi.hardcore.droidfs.file_operations.PendingOperationFile
 import sushi.hardcore.droidfs.filesystems.Stat
 import sushi.hardcore.droidfs.util.PathUtils
 import sushi.hardcore.droidfs.widgets.EditTextDialog
+import java.io.File
 
 class ExplorerActivity : BaseExplorerActivity() {
     companion object {
@@ -33,7 +35,7 @@ class ExplorerActivity : BaseExplorerActivity() {
     private var usf_share = false
     private val proposeWipe by lazy { sharedPrefs.getBoolean("propose_wipe_imported_files", true) }
     private var currentItemAction = ItemsActions.NONE
-    private val itemsToProcess = ArrayList<OperationFile>()
+    private val itemsToProcess = ArrayList<PendingOperationFile>()
     private val unsafeFeaturesLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { _ ->
         loadUnsafeFeatures()
     }
@@ -51,10 +53,20 @@ class ExplorerActivity : BaseExplorerActivity() {
                             override suspend fun doTask(): List<OperationFile> {
                                 val operationFiles = ArrayList<OperationFile>()
                                 for (i in paths.indices) {
-                                    operationFiles.add(OperationFile(paths[i], types[i]))
+                                    operationFiles.add(
+                                        OperationFile(paths[i], types[i], PathUtils.pathJoin(currentDirectoryPath, File(paths[i]).name))
+                                    )
                                     if (types[i] == Stat.S_IFDIR) {
                                         srcEncryptedVolume.recursiveMapFiles(paths[i])?.forEach {
-                                            operationFiles.add(OperationFile.fromExplorerElement(it))
+                                            operationFiles.add(
+                                                OperationFile.fromExplorerElement(
+                                                    it,
+                                                    PathUtils.pathJoin(
+                                                        currentDirectoryPath,
+                                                        PathUtils.getRelativePath(PathUtils.getParentPath(paths[i]), it.fullPath)
+                                                    )
+                                                )
+                                            )
                                         }
                                     }
                                 }
@@ -65,7 +77,16 @@ class ExplorerActivity : BaseExplorerActivity() {
                         }
                     }
                 } else {
-                    importFilesFromVolume(srcVolumeId, arrayListOf(OperationFile(path, Stat.S_IFREG)))
+                    importFilesFromVolume(
+                        srcVolumeId,
+                        arrayListOf(
+                            OperationFile(
+                                path,
+                                Stat.S_IFREG,
+                                PathUtils.pathJoin(currentDirectoryPath, File(path).name)
+                            )
+                        )
+                    )
                 }
             }
         }
@@ -99,15 +120,15 @@ class ExplorerActivity : BaseExplorerActivity() {
         rootUri?.let {
             contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             val tree = DocumentFile.fromTreeUri(this, it)!! //non-null after Lollipop
-            val operation = OperationFile(PathUtils.pathJoin(currentDirectoryPath, tree.name!!), Stat.S_IFDIR)
-            checkPathOverwrite(arrayListOf(operation), currentDirectoryPath) { checkedOperation ->
+            val operation = OperationFile(null, Stat.S_IFDIR, PathUtils.pathJoin(currentDirectoryPath, tree.name!!))
+            checkPathOverwrite(arrayListOf(operation)) { checkedOperation ->
                 checkedOperation?.let {
                     activityScope.launch {
-                        val result = fileOperationService.importDirectory(volumeId, checkedOperation[0].dstPath!!, tree.uri)
+                        val result = fileOperationService.importDirectory(volumeId, checkedOperation[0].dstPath, tree.uri)
                         onTaskResult(result.taskResult, R.string.import_failed) {
                             onImportComplete(result.uris, tree)
                         }
-                        refreshCurrentDirectory()
+                        loadContent()
                     }
                 }
             }
@@ -115,7 +136,7 @@ class ExplorerActivity : BaseExplorerActivity() {
     }
 
     private fun importFilesFromVolume(srcVolumeId: Int, operationFiles: List<OperationFile>) {
-        checkPathOverwrite(operationFiles, currentDirectoryPath) { items ->
+        checkPathOverwrite(operationFiles) { items ->
             if (items != null) {
                 // stop loading thumbnails while writing files
                 explorerAdapter.loadThumbnails = false
@@ -128,7 +149,7 @@ class ExplorerActivity : BaseExplorerActivity() {
                         ), R.string.import_failed, R.string.success_import
                     )
                     explorerAdapter.loadThumbnails = true
-                    refreshCurrentDirectory()
+                    loadContent()
                 }
             }
         }
@@ -170,7 +191,7 @@ class ExplorerActivity : BaseExplorerActivity() {
         onBackPressedDispatcher.addCallback(this) {
             if (currentItemAction != ItemsActions.NONE) {
                 cancelItemAction()
-                invalidateOptionsMenu()
+                onPrepareOptionsMenu(menu)
             } else {
                 isEnabled = false
                 onBackPressedDispatcher.onBackPressed()
@@ -209,8 +230,7 @@ class ExplorerActivity : BaseExplorerActivity() {
                             "createFile" -> {
                                 createNewFile(0) {
                                     encryptedVolume.closeFile(it)
-                                    refreshCurrentDirectory()
-                                    invalidateOptionsMenu()
+                                    loadContent()
                                 }
                             }
                             "createFolder" -> {
@@ -233,42 +253,53 @@ class ExplorerActivity : BaseExplorerActivity() {
     }
 
     override fun onExplorerElementLongClick(position: Int) {
-        super.onExplorerElementLongClick(position)
         cancelItemAction()
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.explorer, menu)
-        val result = super.onCreateOptionsMenu(menu)
-        if (currentItemAction != ItemsActions.NONE) {
-            menu.findItem(R.id.validate).isVisible = true
-            menu.findItem(R.id.lock).isVisible = false
-            menu.findItem(R.id.close).isVisible = false
+        return super.onCreateOptionsMenu(menu)
+    }
+
+    override fun onPrepareOptionsMenu(menu: Menu): Boolean {
+        val result = super.onPrepareOptionsMenu(menu)
+        val pendingAction = currentItemAction != ItemsActions.NONE
+        menu.findItem(R.id.validate).isVisible = pendingAction && !menu.findItem(R.id.search).isActionViewExpanded
+        if (pendingAction) {
             supportActionBar?.setDisplayHomeAsUpEnabled(true)
-        } else {
-            if (usf_share){
-                menu.findItem(R.id.share).isVisible = false
+        }
+        val anyItemSelected = explorerAdapter.selectedItems.isNotEmpty()
+        menu.findItem(R.id.select_all).isVisible = anyItemSelected
+        menu.findItem(R.id.delete).isVisible = anyItemSelected
+        menu.findItem(R.id.copy).isVisible = anyItemSelected
+        menu.findItem(R.id.cut).isVisible = anyItemSelected
+        menu.findItem(R.id.decrypt).isVisible = anyItemSelected && usf_decrypt
+        val share = menu.findItem(R.id.share).apply { isVisible = false }
+        if (anyItemSelected && usf_share) {
+            var containsDir = false
+            for (i in explorerAdapter.selectedItems) {
+                if (explorerElements[i].isDirectory) {
+                    containsDir = true
+                    break
+                }
             }
-            val anyItemSelected = explorerAdapter.selectedItems.isNotEmpty()
-            menu.findItem(R.id.select_all).isVisible = anyItemSelected
-            menu.findItem(R.id.delete).isVisible = anyItemSelected
-            menu.findItem(R.id.copy).isVisible = anyItemSelected
-            menu.findItem(R.id.cut).isVisible = anyItemSelected
-            menu.findItem(R.id.decrypt).isVisible = anyItemSelected && usf_decrypt
-            if (anyItemSelected && usf_share){
-                var containsDir = false
-                for (i in explorerAdapter.selectedItems) {
-                    if (explorerElements[i].isDirectory) {
-                        containsDir = true
-                        break
-                    }
-                }
-                if (!containsDir) {
-                    menu.findItem(R.id.share).isVisible = true
-                }
+            if (!containsDir) {
+                share.isVisible = true
             }
         }
         return result
+    }
+
+    private fun unselectAndCancelSearch() {
+        if (explorerViewModel.searchQuery.isEmpty()) {
+            unselectAll()
+        } else {
+            updateMenuOnSelectionChange = false
+            unselectAll(false)
+            updateMenuOnSelectionChange = true
+            clearSearch()
+        }
+        menu.findItem(R.id.search).collapseActionView()
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
@@ -279,39 +310,48 @@ class ExplorerActivity : BaseExplorerActivity() {
             }
             R.id.select_all -> {
                 explorerAdapter.selectAll()
-                invalidateOptionsMenu()
                 true
             }
             R.id.cut -> {
                 for (i in explorerAdapter.selectedItems){
-                    itemsToProcess.add(OperationFile.fromExplorerElement(explorerElements[i]))
+                    itemsToProcess.add(PendingOperationFile.fromExplorerElement(explorerElements[i]))
                 }
                 currentItemAction = ItemsActions.MOVE
-                unselectAll()
+                unselectAndCancelSearch()
                 true
             }
             R.id.copy -> {
                 for (i in explorerAdapter.selectedItems){
-                    itemsToProcess.add(OperationFile.fromExplorerElement(explorerElements[i]))
+                    itemsToProcess.add(PendingOperationFile.fromExplorerElement(explorerElements[i]))
                 }
                 currentItemAction = ItemsActions.COPY
-                unselectAll()
+                unselectAndCancelSearch()
                 true
             }
             R.id.validate -> {
                 if (currentItemAction == ItemsActions.COPY){
                     object : LoadingTask<List<OperationFile>>(this, R.string.discovering_files) {
                         override suspend fun doTask(): List<OperationFile> {
-                            val items = itemsToProcess.toMutableList()
+                            val items = itemsToProcess.map {
+                                it.setDstPath(PathUtils.pathJoin(currentDirectoryPath, it.name))
+                            }.toMutableList()
                             itemsToProcess.filter { it.isDirectory }.forEach { dir ->
-                                encryptedVolume.recursiveMapFiles(dir.srcPath)?.forEach {
-                                    items.add(OperationFile.fromExplorerElement(it))
-                                }
+                                items.addAll(
+                                    encryptedVolume.recursiveMapFiles(dir.srcPath)!!.map {
+                                        OperationFile.fromExplorerElement(
+                                            it,
+                                            PathUtils.pathJoin(
+                                                currentDirectoryPath,
+                                                PathUtils.getRelativePath(PathUtils.getParentPath(dir.srcPath), it.fullPath)
+                                            )
+                                        )
+                                    }
+                                )
                             }
                             return items
                         }
                     }.startTask(lifecycleScope) { items ->
-                        checkPathOverwrite(items, currentDirectoryPath) {
+                        checkPathOverwrite(items) {
                             it?.let { checkedItems ->
                                 activityScope.launch {
                                     onTaskResult(
@@ -319,22 +359,23 @@ class ExplorerActivity : BaseExplorerActivity() {
                                         R.string.copy_failed,
                                         R.string.copy_success,
                                     )
-                                    refreshCurrentDirectory()
+                                    loadContent()
                                 }
                             }
                             cancelItemAction()
-                            invalidateOptionsMenu()
+                            onPrepareOptionsMenu(menu)
                         }
                     }
                 } else if (currentItemAction == ItemsActions.MOVE){
-                    itemsToProcess.forEach {
-                        it.dstPath = PathUtils.pathJoin(currentDirectoryPath, it.name)
-                        it.overwriteConfirmed = false // reset the field in case of a previous cancelled move
-                    }
+                    val items = itemsToProcess.map {
+                        it.setDstPath(PathUtils.pathJoin(currentDirectoryPath, it.name)).apply {
+                            overwriteConfirmed = false // reset the field in case of a previous canceled move
+                        }
+                    }.toList()
                     val toMove = ArrayList<OperationFile>(itemsToProcess.size)
                     val toClean = ArrayList<String>()
                     prepareFilesForMove(
-                        itemsToProcess,
+                        items,
                         toMove,
                         toClean,
                     ) {
@@ -344,10 +385,10 @@ class ExplorerActivity : BaseExplorerActivity() {
                                 R.string.move_failed,
                                 R.string.move_success,
                             )
-                            refreshCurrentDirectory()
+                            loadContent()
                         }
                         cancelItemAction()
-                        invalidateOptionsMenu()
+                        onPrepareOptionsMenu(menu)
                     }
                 }
                 true
@@ -366,9 +407,9 @@ class ExplorerActivity : BaseExplorerActivity() {
                                 .setPositiveButton(R.string.ok, null)
                                 .show()
                         }
-                        refreshCurrentDirectory()
+                        loadContent()
                     }
-                    unselectAll()
+                    unselectAllAsyncMenuUpdate()
                 }
                 dialog.setNegativeButton(R.string.cancel, null)
                 if (size > 1) {
@@ -402,7 +443,7 @@ class ExplorerActivity : BaseExplorerActivity() {
                     }
                     app.isExporting = false
                 }
-                unselectAll()
+                unselectAllAsyncMenuUpdate()
                 true
             }
             R.id.decrypt -> {
@@ -427,7 +468,7 @@ class ExplorerActivity : BaseExplorerActivity() {
      */
     private fun checkMoveOverwrite(items: List<OperationFile>, callback: (List<OperationFile>?) -> Unit) {
         for (item in items) {
-            if (encryptedVolume.pathExists(item.dstPath!!) && !item.overwriteConfirmed) {
+            if (encryptedVolume.pathExists(item.dstPath) && !item.overwriteConfirmed) {
                 MaterialAlertDialogBuilder(this)
                     .setTitle(R.string.warning)
                     .setMessage(
@@ -437,7 +478,7 @@ class ExplorerActivity : BaseExplorerActivity() {
                             } else {
                                 R.string.file_overwrite_question
                             },
-                            item.dstPath!!
+                            item.dstPath
                         )
                     )
                     .setPositiveButton(R.string.yes) {_, _ ->
@@ -446,7 +487,7 @@ class ExplorerActivity : BaseExplorerActivity() {
                     }.setNegativeButton(R.string.no) { _, _ ->
                         EditTextDialog(this, R.string.enter_new_name).setSelectedText(item.name)
                             .onSubmit {
-                                item.dstPath = PathUtils.pathJoin(PathUtils.getParentPath(item.dstPath!!), it)
+                                item.dstPath = PathUtils.pathJoin(PathUtils.getParentPath(item.dstPath), it)
                                 checkMoveOverwrite(items, callback)
                             }.show()
                     }
@@ -482,9 +523,9 @@ class ExplorerActivity : BaseExplorerActivity() {
                 val toCheck = mutableListOf<OperationFile>()
                 for (item in checkedItems) {
                     if (item.overwriteConfirmed && item.isDirectory) {
-                        val children = encryptedVolume.readDir(item.srcPath)
+                        val children = encryptedVolume.readDir(item.srcPath!!)
                         children?.map {
-                            OperationFile(it.fullPath, it.stat.type, PathUtils.pathJoin(item.dstPath!!, it.name))
+                            OperationFile(it.fullPath, it.stat.type, PathUtils.pathJoin(item.dstPath, it.name))
                         }?.let { toCheck.addAll(it) }
                         toClean.add(item.srcPath)
                     }

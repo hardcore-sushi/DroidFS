@@ -23,7 +23,7 @@ class ExplorerActivityPick : BaseExplorerActivity() {
 
     override fun onExplorerElementClick(position: Int) {
         if (explorerAdapter.selectedItems.isEmpty()) {
-            val fullPath = PathUtils.pathJoin(currentDirectoryPath, explorerElements[position].name)
+            val fullPath = explorerElements[position].fullPath
             when {
                 explorerElements[position].isDirectory -> {
                     changeCurrentDirectory(fullPath)
@@ -37,12 +37,15 @@ class ExplorerActivityPick : BaseExplorerActivity() {
                 }
             }
         }
-        invalidateOptionsMenu()
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.explorer_pick, menu)
-        val result = super.onCreateOptionsMenu(menu)
+        return super.onCreateOptionsMenu(menu)
+    }
+
+    override fun onPrepareOptionsMenu(menu: Menu): Boolean {
+        val result = super.onPrepareOptionsMenu(menu)
         val anyItemSelected = explorerAdapter.selectedItems.isNotEmpty()
         menu.findItem(R.id.select_all).isVisible = anyItemSelected
         menu.findItem(R.id.validate).isVisible = anyItemSelected
@@ -53,7 +56,6 @@ class ExplorerActivityPick : BaseExplorerActivity() {
         return when (item.itemId) {
             R.id.select_all -> {
                 explorerAdapter.selectAll()
-                invalidateOptionsMenu()
                 true
             }
             R.id.validate -> {
@@ -61,7 +63,7 @@ class ExplorerActivityPick : BaseExplorerActivity() {
                 val types = ArrayList<Int>()
                 for (i in explorerAdapter.selectedItems) {
                     val e = explorerElements[i]
-                    paths.add(PathUtils.pathJoin(currentDirectoryPath, e.name))
+                    paths.add(e.fullPath)
                     types.add(e.stat.type)
                 }
                 resultIntent.putStringArrayListExtra("paths", paths)

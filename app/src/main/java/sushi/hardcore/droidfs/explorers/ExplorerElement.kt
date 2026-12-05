@@ -8,6 +8,7 @@ import java.text.Collator
 class ExplorerElement(val name: String, val stat: Stat, val parentPath: String) {
     val fullPath: String = PathUtils.pathJoin(parentPath.ifEmpty { "/" }, name)
     val collationKey = Collator.getInstance().getCollationKeyForFileName(fullPath)
+    var displayName: String = name
 
     val isDirectory: Boolean
         get() = stat.type == Stat.S_IFDIR

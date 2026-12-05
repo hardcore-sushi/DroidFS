@@ -95,7 +95,7 @@ class ExplorerElementAdapter(
         }
 
         open fun bind(explorerElement: ExplorerElement, position: Int) {
-            textElementName.text = explorerElement.name
+            textElementName.text = explorerElement.displayName
             (bindingAdapter as ExplorerElementAdapter?)?.setSelectable(itemView, position)
         }
     }
