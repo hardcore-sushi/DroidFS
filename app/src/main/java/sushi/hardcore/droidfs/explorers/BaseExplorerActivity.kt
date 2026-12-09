@@ -460,6 +460,7 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
             }
             override fun onQueryTextChange(query: String): Boolean {
                 if (query.isEmpty()) {
+                    textDirEmpty.setText(R.string.dir_empty)
                     // During configuration changes, this is called with an
                     // empty query even if the field is not actually empty. We
                     // have to re-fetch the query of the newly inflated view
@@ -470,7 +471,6 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
                         // a directory refresh, we don't call clearSearch() if
                         // the viewModel's query is already empty.
                         if ((menu.findItem(R.id.search).actionView as SearchView).query.isEmpty() && explorerViewModel.searchQuery.isNotEmpty()) {
-                            textDirEmpty.setText(R.string.dir_empty)
                             clearSearch()
                         }
                     }
