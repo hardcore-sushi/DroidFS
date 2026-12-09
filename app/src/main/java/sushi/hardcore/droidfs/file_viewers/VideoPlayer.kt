@@ -5,12 +5,15 @@ import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.view.View
 import android.widget.FrameLayout
+import androidx.annotation.OptIn
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import sushi.hardcore.droidfs.R
 import sushi.hardcore.droidfs.databinding.ActivityVideoPlayerBinding
 
@@ -20,11 +23,13 @@ class VideoPlayer: MediaPlayer() {
     }
     private lateinit var binding: ActivityVideoPlayerBinding
 
+    @OptIn(UnstableApi::class)
     override fun viewFile() {
         binding = ActivityVideoPlayerBinding.inflate(layoutInflater)
         setContentView(binding.root)
         binding.topBar.fitsSystemWindows = true
         binding.videoPlayer.doubleTapOverlay = binding.doubleTapOverlay
+        binding.videoPlayer.setShowSubtitleButton(true)
         val bottomBar = findViewById<FrameLayout>(R.id.exo_bottom_bar)
         val progressBar = findViewById<View>(R.id.exo_progress)
         ViewCompat.setOnApplyWindowInsetsListener(binding.videoPlayer) { _, windowInsets ->
@@ -54,6 +59,12 @@ class VideoPlayer: MediaPlayer() {
                 hideSystemUi()
             }
         })
+        binding.subtitleHelpButton.setOnClickListener {
+            MaterialAlertDialogBuilder(this)
+                .setMessage(R.string.external_subtitles_help)
+                .setPositiveButton(R.string.ok, null)
+                .show()
+        }
         binding.rotateButton.setOnClickListener {
             requestedOrientation =
                 if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {

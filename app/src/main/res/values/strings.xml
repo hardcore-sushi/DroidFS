@@ -303,4 +303,5 @@
     <string name="aspect_ratio">Aspect ratio:</string>
     <string name="propose_wipe_imported_files">Propose to wipe imported files</string>
     <string name="propose_wipe_imported_files_summary">After importing files, ask whether to wipe them from the source</string>
+    <string name="external_subtitles_help">External subtitles from the same directory are automatically loaded if their file name starts with the video file name without its extension.\n\nFor example, the following subtitles could be loaded for a video named <b>video.mkv</b>:\n- <b>video.srt</b>\n- <b>video.en.vtt</b>\n- <b>video.fr.ttml</b>\n\nSupported formats: <b>srt</b>, <b>vtt</b>, <b>ssa/ass</b>, <b>ttml</b></string>
 </resources>

@@ -34,7 +34,7 @@ abstract class FileViewerActivity: BaseActivity() {
     protected open val blackBackground: Boolean = false
     protected lateinit var encryptedVolume: EncryptedVolume
     protected val volumeId: Int by lazy { intent.getIntExtra("volumeId", -1) }
-    private lateinit var originalParentPath: String
+    protected lateinit var originalParentPath: String
     private lateinit var windowInsetsController: WindowInsetsControllerCompat
     private val playlistMutex = Mutex()
     protected val fileViewerViewModel: FileViewerViewModel by viewModels()

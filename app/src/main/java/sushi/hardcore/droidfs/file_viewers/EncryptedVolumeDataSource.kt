@@ -8,18 +8,21 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.TransferListener
-import sushi.hardcore.droidfs.Constants
 import sushi.hardcore.droidfs.filesystems.EncryptedVolume
 import kotlin.math.min
 
 @OptIn(UnstableApi::class)
-class EncryptedVolumeDataSource(private val encryptedVolume: EncryptedVolume, private val filePath: String):
-    DataSource {
+class EncryptedVolumeDataSource(private val encryptedVolume: EncryptedVolume) : DataSource {
     private var fileHandle = -1L
     private var fileOffset: Long = 0
     private var bytesRemaining: Long = -1
+    private lateinit var uri: Uri
+
+    override fun getUri() = uri
 
     override fun open(dataSpec: DataSpec): Long {
+        uri = dataSpec.uri
+        val filePath = dataSpec.uri.path!!
         fileHandle = encryptedVolume.open(filePath, OsConstants.O_RDONLY)
         fileOffset = dataSpec.position
         val fileSize = encryptedVolume.getAttr(filePath)!!.size
@@ -29,10 +32,6 @@ class EncryptedVolumeDataSource(private val encryptedVolume: EncryptedVolume, pr
             min(fileSize, dataSpec.length)
         }
         return bytesRemaining
-    }
-
-    override fun getUri(): Uri {
-        return Constants.FAKE_URI
     }
 
     override fun close() {
@@ -62,9 +61,13 @@ class EncryptedVolumeDataSource(private val encryptedVolume: EncryptedVolume, pr
         }
     }
 
-    class Factory(private val encryptedVolume: EncryptedVolume, private val filePath: String): DataSource.Factory {
+    companion object {
+        fun getUriFor(path: String): Uri = Uri.Builder().path(path).build()
+    }
+
+    class Factory(private val encryptedVolume: EncryptedVolume) : DataSource.Factory {
         override fun createDataSource(): DataSource {
-            return EncryptedVolumeDataSource(encryptedVolume, filePath)
+            return EncryptedVolumeDataSource(encryptedVolume)
         }
     }
 }

@@ -5,17 +5,16 @@ import androidx.annotation.OptIn
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
-import androidx.media3.exoplayer.source.ProgressiveMediaSource
-import androidx.media3.extractor.DefaultExtractorsFactory
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.launch
-import sushi.hardcore.droidfs.Constants
 import sushi.hardcore.droidfs.R
 import java.io.File
 
@@ -33,15 +32,41 @@ abstract class MediaPlayer: FileViewerActivity() {
     abstract fun onNewFileName(fileName: String)
     protected open fun onVideoSizeChanged(width: Int, height: Int) {}
 
+    private fun findSubtitles(file: File): List<MediaItem.SubtitleConfiguration> {
+        val mediaBaseName = file.nameWithoutExtension
+        val subtitles = mutableListOf<MediaItem.SubtitleConfiguration>()
+        for (e in (encryptedVolume.readDir(originalParentPath) ?: return emptyList())) {
+            if (!e.isRegularFile) continue
+            val mimeType = when (e.name.substringAfterLast('.', "").lowercase()) {
+                "srt" -> MimeTypes.APPLICATION_SUBRIP
+                "vtt" -> MimeTypes.TEXT_VTT
+                "ass", "ssa" -> MimeTypes.TEXT_SSA
+                "ttml" -> MimeTypes.APPLICATION_TTML
+                else -> continue
+            }
+            val base = e.name.substringBeforeLast('.')
+            if (base.equals(mediaBaseName, true) || base.startsWith("$mediaBaseName.", true)) {
+                subtitles.add(
+                    MediaItem.SubtitleConfiguration.Builder(EncryptedVolumeDataSource.getUriFor(e.fullPath))
+                        .setMimeType(mimeType)
+                        .setLabel(e.name)
+                        .build()
+                )
+            }
+        }
+        return subtitles
+    }
+
     private fun createMediaSource(filePath: String): MediaSource {
-        val dataSourceFactory = EncryptedVolumeDataSource.Factory(encryptedVolume, filePath)
-        return ProgressiveMediaSource.Factory(dataSourceFactory, DefaultExtractorsFactory())
-            .createMediaSource(
-                MediaItem.Builder()
-                    .setUri(Constants.FAKE_URI)
-                    .setMediaMetadata(MediaMetadata.Builder().setTitle(File(filePath).name).build())
-                    .build()
-            )
+        val file = File(filePath)
+        return DefaultMediaSourceFactory(
+            EncryptedVolumeDataSource.Factory(encryptedVolume)
+        ).createMediaSource(
+            MediaItem.Builder()
+                .setUri(EncryptedVolumeDataSource.getUriFor(filePath))
+                .setMediaMetadata(MediaMetadata.Builder().setTitle(file.name).build())
+                .setSubtitleConfigurations(findSubtitles(file)).build()
+        )
     }
 
     private fun initializePlayer(){
