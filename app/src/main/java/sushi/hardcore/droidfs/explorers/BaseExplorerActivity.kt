@@ -446,7 +446,7 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
         explorerViewModel.searchQuery = ""
         contentLoadingJob?.cancel()
         if (restoreDirectory) {
-            loadContent(0)
+            loadContent(explorerViewModel.directoryScrollPositions.removeLastOrNull() ?: 0)
         }
     }
 
@@ -476,7 +476,10 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
                         }
                     }
                 } else {
-                    textDirEmpty.setText(R.string.no_search_results)
+                    if (explorerViewModel.searchQuery.isEmpty()) {
+                        textDirEmpty.setText(R.string.no_search_results)
+                        saveCurrentScrollPosition()
+                    }
                     explorerViewModel.searchQuery = query
                     loadContent(0)
                 }
@@ -536,21 +539,24 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
         }
     }
 
+    private fun saveCurrentScrollPosition() {
+        explorerViewModel.directoryScrollPositions.addLast((recycler_view_explorer.layoutManager as? LinearLayoutManager)
+            ?.findFirstVisibleItemPosition()
+            ?.takeIf { it != RecyclerView.NO_POSITION } ?: 0)
+    }
+
     protected fun changeCurrentDirectory(path: String) {
         var scrollPosition = 0
         when {
             explorerViewModel.searchQuery.isNotEmpty() -> {
                 clearSearch(false)
                 menu.findItem(R.id.search).collapseActionView()
-                repeat(PathUtils.getRelativeDepth(currentDirectoryPath, path)) {
+                repeat(PathUtils.getRelativeDepth(currentDirectoryPath, path) - 1) {
                     explorerViewModel.directoryScrollPositions.addLast(0)
                 }
             }
             PathUtils.isChildOf(path, currentDirectoryPath) -> { // going down, save scroll position
-                explorerViewModel.directoryScrollPositions.addLast(
-                    (recycler_view_explorer.layoutManager as LinearLayoutManager).findFirstVisibleItemPosition()
-                        .takeIf { it != RecyclerView.NO_POSITION } ?: 0
-                )
+                saveCurrentScrollPosition()
             }
             else -> { // going up, restore scroll position
                 explorerViewModel.directoryScrollPositions.removeLastOrNull()?.let { scrollPosition = it }
