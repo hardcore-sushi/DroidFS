@@ -82,7 +82,6 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
     protected lateinit var explorerAdapter: ExplorerElementAdapter
     protected lateinit var app: VolumeManagerApp
     private var usf_open = false
-    private lateinit var linearLayoutManager: LinearLayoutManager
     private var isUsingListLayout = true
     private lateinit var layoutIcon: ImageButton
     private lateinit var recycler_view_explorer: RecyclerView
@@ -146,7 +145,6 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
         )
         explorerViewModel = ViewModelProvider(this).get(ExplorerViewModel::class.java)
         currentDirectoryPath = explorerViewModel.currentDirectoryPath
-        linearLayoutManager = LinearLayoutManager(this@BaseExplorerActivity)
         recycler_view_explorer.adapter = explorerAdapter
         isUsingListLayout = sharedPrefs.getBoolean("useListLayout", true)
         layoutIcon = findViewById(R.id.layout_icon)
@@ -175,11 +173,12 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
     class ExplorerViewModel: ViewModel() {
         var currentDirectoryPath = "/"
         var searchQuery = ""
+        val directoryScrollPositions = ArrayDeque<Int>()
     }
 
     private fun setRecyclerViewLayout() {
         layoutIcon.setImageResource(if (isUsingListLayout) {
-            recycler_view_explorer.layoutManager = linearLayoutManager
+            recycler_view_explorer.layoutManager = LinearLayoutManager(this@BaseExplorerActivity)
             explorerAdapter.isUsingListLayout = true
             R.drawable.icon_view_grid
         } else {
@@ -356,7 +355,7 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
         explorerAdapter.explorerElements = explorerElements
     }
 
-    private suspend fun setExplorerElements(explorerElements: MutableList<ExplorerElement>) {
+    private suspend fun setExplorerElements(explorerElements: MutableList<ExplorerElement>, scrollPosition: Int) {
         this.explorerElements = explorerElements
         textDirEmpty.visibility = if (explorerElements.isEmpty()) View.VISIBLE else View.GONE
         displayNumberOfElements(numberOfFilesText, R.string.one_file, R.string.multiple_files, explorerElements.count { it.isRegularFile })
@@ -381,6 +380,9 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
         totalSizeText.text = getString(R.string.total_size, PathUtils.formatSize(totalSize))
         unselectAll(false)
         displayExplorerElements()
+        if (scrollPosition != RecyclerView.NO_POSITION) {
+            (recycler_view_explorer.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(scrollPosition, 0)
+        }
         loader.isVisible = false
         recycler_view_explorer.isVisible = true
     }
@@ -411,7 +413,7 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
         }
     }
 
-    protected fun loadContent(onDisplayed: (() -> Unit)? = null) {
+    protected fun loadContent(scrollOffset: Int = RecyclerView.NO_POSITION) {
         val previousJob = contentLoadingJob
         contentLoadingJob = lifecycleScope.launch {
             previousJob?.cancelAndJoin()
@@ -436,8 +438,7 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
                 }
             } ?: return@launch
             ensureActive()
-            setExplorerElements(elements)
-            onDisplayed?.invoke()
+            setExplorerElements(elements, scrollOffset)
         }
     }
 
@@ -445,7 +446,7 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
         explorerViewModel.searchQuery = ""
         contentLoadingJob?.cancel()
         if (restoreDirectory) {
-            loadContent()
+            loadContent(0)
         }
     }
 
@@ -477,7 +478,7 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
                 } else {
                     textDirEmpty.setText(R.string.no_search_results)
                     explorerViewModel.searchQuery = query
-                    loadContent()
+                    loadContent(0)
                 }
                 return true
             }
@@ -536,14 +537,27 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
     }
 
     protected fun changeCurrentDirectory(path: String) {
-        if (explorerViewModel.searchQuery.isNotEmpty()) {
-            clearSearch(false)
-            menu.findItem(R.id.search).collapseActionView()
+        var scrollPosition = 0
+        when {
+            explorerViewModel.searchQuery.isNotEmpty() -> {
+                clearSearch(false)
+                menu.findItem(R.id.search).collapseActionView()
+                repeat(PathUtils.getRelativeDepth(currentDirectoryPath, path)) {
+                    explorerViewModel.directoryScrollPositions.addLast(0)
+                }
+            }
+            PathUtils.isChildOf(path, currentDirectoryPath) -> { // going down, save scroll position
+                explorerViewModel.directoryScrollPositions.addLast(
+                    (recycler_view_explorer.layoutManager as LinearLayoutManager).findFirstVisibleItemPosition()
+                        .takeIf { it != RecyclerView.NO_POSITION } ?: 0
+                )
+            }
+            else -> { // going up, restore scroll position
+                explorerViewModel.directoryScrollPositions.removeLastOrNull()?.let { scrollPosition = it }
+            }
         }
         currentDirectoryPath = path
-        loadContent {
-            recycler_view_explorer.scrollToPosition(0)
-        }
+        loadContent(scrollPosition)
     }
 
     private fun askLockVolume() {

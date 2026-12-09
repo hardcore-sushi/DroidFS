@@ -57,6 +57,20 @@ object PathUtils {
         })
     }
 
+    fun getRelativeDepth(parent: String, child: String): Int {
+        var i = parent.length
+        var depth = 0
+        while (i < child.length) {
+            if (child[i] != SEPARATOR) {
+                depth++
+                while (i < child.length && child[i] != SEPARATOR) i++
+            } else {
+                i++
+            }
+        }
+        return depth
+    }
+
     fun isChildOf(childPath: String, parentPath: String): Boolean {
         if (parentPath.length >= childPath.length) {
             return false
