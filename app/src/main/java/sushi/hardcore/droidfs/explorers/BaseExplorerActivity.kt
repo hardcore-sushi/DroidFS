@@ -150,8 +150,12 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
         layoutIcon = findViewById(R.id.layout_icon)
         setRecyclerViewLayout()
         layoutIcon.setOnClickListener {
+            val scrollPosition = getCurrentScrollPosition()
             isUsingListLayout = !isUsingListLayout
             setRecyclerViewLayout()
+            scrollPosition?.let {
+                (recycler_view_explorer.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(it, 0)
+            }
             recycler_view_explorer.recycledViewPool.clear()
             with (sharedPrefs.edit()) {
                 putBoolean("useListLayout", isUsingListLayout)
@@ -539,10 +543,14 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
         }
     }
 
-    private fun saveCurrentScrollPosition() {
-        explorerViewModel.directoryScrollPositions.addLast((recycler_view_explorer.layoutManager as? LinearLayoutManager)
+    private fun getCurrentScrollPosition(): Int? {
+        return (recycler_view_explorer.layoutManager as? LinearLayoutManager)
             ?.findFirstVisibleItemPosition()
-            ?.takeIf { it != RecyclerView.NO_POSITION } ?: 0)
+            ?.takeIf { it != RecyclerView.NO_POSITION }
+    }
+
+    private fun saveCurrentScrollPosition() {
+        explorerViewModel.directoryScrollPositions.addLast(getCurrentScrollPosition() ?: 0)
     }
 
     protected fun changeCurrentDirectory(path: String) {
