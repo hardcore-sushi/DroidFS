@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
+import android.view.ViewGroup
 import android.widget.ImageButton
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -14,6 +15,7 @@ import android.widget.Toast
 import androidx.activity.addCallback
 import androidx.appcompat.view.menu.MenuBuilder
 import androidx.appcompat.widget.SearchView
+import androidx.core.content.edit
 import androidx.core.view.isVisible
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -56,6 +58,8 @@ import sushi.hardcore.droidfs.filesystems.Stat
 import sushi.hardcore.droidfs.util.PathUtils
 import sushi.hardcore.droidfs.util.finishOnClose
 import sushi.hardcore.droidfs.widgets.EditTextDialog
+import java.util.regex.Pattern
+import java.util.regex.PatternSyntaxException
 
 open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listener {
     private lateinit var sortOrderEntries: Array<String>
@@ -92,6 +96,7 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
     private lateinit var numberOfFoldersText: TextView
     private lateinit var totalSizeText: TextView
     private var fab: View? = null
+    private var isRegexSearch = false
     protected val fileShare by lazy { FileShare(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -143,6 +148,7 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
             this,
         )
         explorerViewModel = ViewModelProvider(this).get(ExplorerViewModel::class.java)
+        isRegexSearch = sharedPrefs.getBoolean(Constants.SEARCH_REGEX_KEY, false)
         currentDirectoryPath = explorerViewModel.currentDirectoryPath
         recycler_view_explorer.adapter = explorerAdapter
         isUsingListLayout = sharedPrefs.getBoolean("useListLayout", true)
@@ -162,9 +168,8 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
                 (recycler_view_explorer.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(it, 0)
             }
             recycler_view_explorer.recycledViewPool.clear()
-            with (sharedPrefs.edit()) {
+            sharedPrefs.edit {
                 putBoolean("useListLayout", isUsingListLayout)
-                apply()
             }
         }
         refresher.setOnRefreshListener {
@@ -421,19 +426,27 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
         }
     }
 
+    private fun compileSearchPattern(query: String): Pattern? {
+        return try {
+            Pattern.compile(query)
+        } catch (_: PatternSyntaxException) {
+            null
+        }
+    }
+
     private suspend fun recursiveSearchExplorerElements(
         rootPath: String,
-        query: String,
+        filter: (String) -> Boolean,
         results: MutableList<ExplorerElement>,
         path: String = rootPath
     ) {
         yield()
         val children = encryptedVolume.readDir(path) ?: return
-        results.addAll(children.filter { it.name.contains(query, ignoreCase = true) }
+        results.addAll(children.filter { filter(it.name) }
             .onEach { it.displayName = PathUtils.getRelativePath(rootPath, it.fullPath) }
             .toMutableList())
         for (child in children.filter { it.isDirectory }) {
-            recursiveSearchExplorerElements(rootPath, query, results, child.fullPath)
+            recursiveSearchExplorerElements(rootPath, filter, results, child.fullPath)
         }
     }
 
@@ -445,23 +458,37 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
             recycler_view_explorer.isVisible = false
             loader.isVisible = true
             val query = explorerViewModel.searchQuery
-            val directory = currentDirectoryPath
-            val elements = withContext(Dispatchers.IO) {
-                if (query.isEmpty()) {
-                    encryptedVolume.readDir(directory)?.also {
-                        if (directory != "/") {
-                            it.add(
-                                0,
-                                ExplorerElement("..", Stat.parentFolderStat(), parentPath = directory)
-                            )
-                        }
+            var searchFilter: ((String) -> Boolean)? = null
+            if (query.isNotEmpty()) {
+                if (isRegexSearch) {
+                    compileSearchPattern(query)?.let {
+                        searchFilter = { name -> it.matcher(name).find() }
                     }
                 } else {
-                    mutableListOf<ExplorerElement>().also {
-                        recursiveSearchExplorerElements(directory, query, it)
-                    }
+                    searchFilter = { name -> name.contains(query, ignoreCase = true) }
                 }
-            } ?: return@launch
+            }
+            val elements = if (query.isNotEmpty() && searchFilter == null) { // invalid regex
+                mutableListOf()
+            } else {
+                val directory = currentDirectoryPath
+                withContext(Dispatchers.IO) {
+                    if (searchFilter == null) {
+                        encryptedVolume.readDir(directory)?.also {
+                            if (directory != "/") {
+                                it.add(
+                                    0,
+                                    ExplorerElement("..", Stat.parentFolderStat(), parentPath = directory)
+                                )
+                            }
+                        }
+                    } else {
+                        mutableListOf<ExplorerElement>().also {
+                            recursiveSearchExplorerElements(directory, searchFilter, it)
+                        }
+                    }
+                } ?: return@launch
+            }
             ensureActive()
             setExplorerElements(elements, scrollPosition)
         }
@@ -542,6 +569,26 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
                 return true
             }
         })
+        setupSearchRegexToggle(view)
+    }
+
+    private fun setupSearchRegexToggle(view: SearchView) {
+        val searchPlate = view.findViewById<ViewGroup>(androidx.appcompat.R.id.search_plate)
+        val toggle = searchPlate.findViewById(R.id.regex_toggle_button)
+            ?: (layoutInflater.inflate(R.layout.regex_toggle_button, searchPlate, false) as ImageButton).also {
+                searchPlate.addView(it)
+            }
+        toggle.isSelected = isRegexSearch
+        toggle.setOnClickListener {
+            isRegexSearch = !isRegexSearch
+            toggle.isSelected = isRegexSearch
+            sharedPrefs.edit {
+                putBoolean(Constants.SEARCH_REGEX_KEY, isRegexSearch)
+            }
+            if (explorerViewModel.searchQuery.isNotEmpty()) {
+                loadContent()
+            }
+        }
     }
 
     private fun displayNumberOfElements(textView: TextView, stringIdSingular: Int, stringIdPlural: Int, count: Int) {
@@ -847,9 +894,9 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
                             if (contentLoadingJob?.isActive != true) {
                                 displayExplorerElements()
                             }
-                            val sharedPrefsEditor = sharedPrefs.edit()
-                            sharedPrefsEditor.putString(Constants.SORT_ORDER_KEY, sortOrderValues[currentSortOrderIndex])
-                            sharedPrefsEditor.apply()
+                            sharedPrefs.edit {
+                                putString(Constants.SORT_ORDER_KEY, sortOrderValues[currentSortOrderIndex])
+                            }
                             dialog.dismiss()
                         }
                         .setNegativeButton(R.string.cancel, null)

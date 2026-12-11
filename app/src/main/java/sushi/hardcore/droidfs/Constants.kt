@@ -4,6 +4,7 @@ object Constants {
     const val VOLUME_DATABASE_NAME = "SavedVolumes"
     const val CRYFS_LOCAL_STATE_DIR = "cryfsLocalState"
     const val SORT_ORDER_KEY = "sort_order"
+    const val SEARCH_REGEX_KEY = "search_regex"
     const val WIPE_PASSES = 2
     const val CREATE_MODE = 384 // 0600
     const val IO_BUFF_SIZE = 16384
