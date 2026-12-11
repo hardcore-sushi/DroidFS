@@ -2,6 +2,7 @@ package sushi.hardcore.droidfs.explorers
 
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.net.Uri
 import android.os.Bundle
 import android.view.Menu
@@ -15,7 +16,9 @@ import android.widget.Toast
 import androidx.activity.addCallback
 import androidx.appcompat.view.menu.MenuBuilder
 import androidx.appcompat.widget.SearchView
+import androidx.core.content.ContextCompat
 import androidx.core.content.edit
+import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -97,6 +100,13 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
     private lateinit var totalSizeText: TextView
     private var fab: View? = null
     private var isRegexSearch = false
+    private lateinit var searchPlate: ViewGroup
+    private var searchPlateDefaultTint: ColorStateList? = null
+    private lateinit var searchRegexToggle: ImageButton
+    private var searchRegexToggleDefaultTint: ColorStateList? = null
+    private val errorColor by lazy {
+        ColorStateList.valueOf(ContextCompat.getColor(this, R.color.red))
+    }
     protected val fileShare by lazy { FileShare(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -156,7 +166,8 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
         setRecyclerViewLayout()
         if (explorerViewModel.contentLoaded) {
             if (explorerViewModel.searchQuery.isNotEmpty()) {
-                textDirEmpty.setText(R.string.no_search_results)
+                val invalidRegex = isRegexSearch && compileSearchPattern(explorerViewModel.searchQuery) == null
+                textDirEmpty.setText(if (invalidRegex) R.string.invalid_regex else R.string.no_search_results)
             }
             displayNewExplorerElements(RecyclerView.NO_POSITION)
         }
@@ -373,7 +384,9 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
     }
 
     private fun displayNewExplorerElements(scrollPosition: Int) {
-        textDirEmpty.visibility = if (explorerViewModel.explorerElements.isEmpty()) View.VISIBLE else View.GONE
+        if (explorerViewModel.explorerElements.isEmpty()) {
+            textDirEmpty.isVisible = true
+        }
         displayNumberOfElements(
             numberOfFilesText,
             R.string.one_file,
@@ -434,6 +447,18 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
         }
     }
 
+    private fun setSearchPlateError(isError: Boolean) {
+        if (!::searchRegexToggle.isInitialized) return
+        searchRegexToggle.imageTintList = if (isError) {
+            errorColor
+        } else {
+            searchRegexToggleDefaultTint
+        }
+        ViewCompat.setBackgroundTintList(
+            searchPlate, if (isError) errorColor else searchPlateDefaultTint
+        )
+    }
+
     private suspend fun recursiveSearchExplorerElements(
         rootPath: String,
         filter: (String) -> Boolean,
@@ -455,16 +480,24 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
         val previousJob = contentLoadingJob
         contentLoadingJob = lifecycleScope.launch {
             previousJob?.cancelAndJoin()
+            textDirEmpty.isVisible = false
             recycler_view_explorer.isVisible = false
             loader.isVisible = true
             val query = explorerViewModel.searchQuery
             var searchFilter: ((String) -> Boolean)? = null
             if (query.isNotEmpty()) {
                 if (isRegexSearch) {
-                    compileSearchPattern(query)?.let {
-                        searchFilter = { name -> it.matcher(name).find() }
+                    val pattern = compileSearchPattern(query)
+                    if (pattern == null) {
+                        setSearchPlateError(true)
+                        textDirEmpty.setText(R.string.invalid_regex)
+                    } else {
+                        setSearchPlateError(false)
+                        textDirEmpty.setText(R.string.no_search_results)
+                        searchFilter = { name -> pattern.matcher(name).find() }
                     }
                 } else {
+                    textDirEmpty.setText(R.string.no_search_results)
                     searchFilter = { name -> name.contains(query, ignoreCase = true) }
                 }
             }
@@ -497,6 +530,9 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
     protected fun clearSearch(restoreDirectory: Boolean = true) {
         explorerViewModel.searchQuery = ""
         contentLoadingJob?.cancel()
+        if (isRegexSearch) {
+            setSearchPlateError(false)
+        }
         if (restoreDirectory) {
             loadContent(explorerViewModel.directoryScrollPositions.removeLastOrNull() ?: 0)
         }
@@ -506,6 +542,9 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
         val view = item.actionView as SearchView
         view.maxWidth = resources.displayMetrics.widthPixels
         view.queryHint = getString(R.string.search_hint)
+        searchPlate = view.findViewById(androidx.appcompat.R.id.search_plate)
+        searchPlateDefaultTint = ViewCompat.getBackgroundTintList(searchPlate)
+        setupSearchRegexToggle()
         // fix AppCompat bug not triggering the hiding of action menu items
         item.setOnActionExpandListener(object : MenuItem.OnActionExpandListener {
             override fun onMenuItemActionExpand(item: MenuItem): Boolean {
@@ -541,6 +580,9 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
         if (explorerViewModel.searchQuery.isNotEmpty()) {
             item.expandActionView()
             view.setQuery(explorerViewModel.searchQuery, false)
+            if (isRegexSearch && compileSearchPattern(explorerViewModel.searchQuery) == null) {
+                setSearchPlateError(true)
+            }
         }
         view.setOnQueryTextListener(object : SearchView.OnQueryTextListener {
             override fun onQueryTextSubmit(query: String?): Boolean {
@@ -560,7 +602,6 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
                 } else {
                     if (explorerViewModel.searchQuery.isEmpty()) {
                         // first non-empty query
-                        textDirEmpty.setText(R.string.no_search_results)
                         saveCurrentScrollPosition()
                     }
                     explorerViewModel.searchQuery = query
@@ -569,17 +610,20 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
                 return true
             }
         })
-        setupSearchRegexToggle(view)
     }
 
-    private fun setupSearchRegexToggle(view: SearchView) {
-        val searchPlate = view.findViewById<ViewGroup>(androidx.appcompat.R.id.search_plate)
+    private fun setupSearchRegexToggle() {
         val toggle = searchPlate.findViewById(R.id.regex_toggle_button)
             ?: (layoutInflater.inflate(R.layout.regex_toggle_button, searchPlate, false) as ImageButton).also {
                 searchPlate.addView(it)
             }
+        searchRegexToggle = toggle
+        searchRegexToggleDefaultTint = toggle.imageTintList
         toggle.isSelected = isRegexSearch
         toggle.setOnClickListener {
+            if (isRegexSearch) {
+                setSearchPlateError(false)
+            }
             isRegexSearch = !isRegexSearch
             toggle.isSelected = isRegexSearch
             sharedPrefs.edit {
