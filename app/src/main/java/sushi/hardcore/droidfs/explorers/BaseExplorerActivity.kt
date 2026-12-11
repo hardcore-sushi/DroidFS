@@ -78,7 +78,6 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
     private var contentLoadingJob: Job? = null
     protected var updateMenuOnSelectionChange = true
     protected lateinit var menu: Menu
-    protected lateinit var explorerElements: MutableList<ExplorerElement>
     protected lateinit var explorerAdapter: ExplorerElementAdapter
     protected lateinit var app: VolumeManagerApp
     private var usf_open = false
@@ -149,6 +148,12 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
         isUsingListLayout = sharedPrefs.getBoolean("useListLayout", true)
         layoutIcon = findViewById(R.id.layout_icon)
         setRecyclerViewLayout()
+        if (explorerViewModel.contentLoaded) {
+            if (explorerViewModel.searchQuery.isNotEmpty()) {
+                textDirEmpty.setText(R.string.no_search_results)
+            }
+            displayNewExplorerElements(RecyclerView.NO_POSITION)
+        }
         layoutIcon.setOnClickListener {
             val scrollPosition = getCurrentScrollPosition()
             isUsingListLayout = !isUsingListLayout
@@ -178,6 +183,9 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
         var currentDirectoryPath = "/"
         var searchQuery = ""
         val directoryScrollPositions = ArrayDeque<Int>()
+        var explorerElements = mutableListOf<ExplorerElement>()
+        var contentLoaded = false
+        var wasConfigurationChange = false
     }
 
     private fun setRecyclerViewLayout() {
@@ -304,7 +312,7 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
         if (size == 0) {
             setVolumeNameTitle()
         } else {
-            supportActionBar?.title = getString(R.string.elements_selected, size, explorerElements.count { !it.isParentFolder })
+            supportActionBar?.title = getString(R.string.elements_selected, size, explorerViewModel.explorerElements.count { !it.isParentFolder })
         }
         if (updateMenuOnSelectionChange && ::menu.isInitialized) {
             onPrepareOptionsMenu(menu)
@@ -313,12 +321,12 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
 
     override fun onExplorerElementClick(position: Int) {
         if (explorerAdapter.selectedItems.isEmpty()) {
-            val fullPath = explorerElements[position].fullPath
+            val fullPath = explorerViewModel.explorerElements[position].fullPath
             when {
-                explorerElements[position].isDirectory -> {
+                explorerViewModel.explorerElements[position].isDirectory -> {
                     changeCurrentDirectory(fullPath)
                 }
-                explorerElements[position].isParentFolder -> {
+                explorerViewModel.explorerElements[position].isParentFolder -> {
                     changeCurrentDirectory(PathUtils.getParentPath(currentDirectoryPath))
                 }
                 FileTypes.isImage(fullPath) -> {
@@ -336,7 +344,7 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
                 FileTypes.isAudio(fullPath) -> {
                     startFileViewer(AudioPlayer::class.java, fullPath)
                 }
-                else -> showOpenAsDialog(explorerElements[position])
+                else -> showOpenAsDialog(explorerViewModel.explorerElements[position])
             }
         }
     }
@@ -355,40 +363,52 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
     }
 
     private fun displayExplorerElements() {
-        ExplorerElement.sortBy(sortOrderValues[currentSortOrderIndex], foldersFirst, explorerElements)
-        explorerAdapter.explorerElements = explorerElements
+        ExplorerElement.sortBy(sortOrderValues[currentSortOrderIndex], foldersFirst, explorerViewModel.explorerElements)
+        explorerAdapter.explorerElements = explorerViewModel.explorerElements
     }
 
-    private suspend fun setExplorerElements(explorerElements: MutableList<ExplorerElement>, scrollPosition: Int) {
-        this.explorerElements = explorerElements
-        textDirEmpty.visibility = if (explorerElements.isEmpty()) View.VISIBLE else View.GONE
-        displayNumberOfElements(numberOfFilesText, R.string.one_file, R.string.multiple_files, explorerElements.count { it.isRegularFile })
-        displayNumberOfElements(numberOfFoldersText, R.string.one_folder, R.string.multiple_folders, explorerElements.count { it.isDirectory })
-        var totalSize: Long = 0
-        // In search mode, explorerElements can contain both a directory and
-        // its child. In this case, the following simple algorithm would count
-        // its size twice. To avoid implementing a more complex and costly
-        // algorithm, we just skip recursion in search mode.
-        if (mapFolders && explorerViewModel.searchQuery.isEmpty()) {
-            withContext(Dispatchers.IO) {
-                explorerElements.filter { !it.isParentFolder }.forEach { element ->
-                    if (element.isDirectory) {
-                        recursiveSetSize(element)
-                    }
-                    totalSize += element.stat.size
-                }
-            }
-        } else {
-            totalSize = explorerElements.filter { !it.isParentFolder }.sumOf { it.stat.size }
-        }
+    private fun displayNewExplorerElements(scrollPosition: Int) {
+        textDirEmpty.visibility = if (explorerViewModel.explorerElements.isEmpty()) View.VISIBLE else View.GONE
+        displayNumberOfElements(
+            numberOfFilesText,
+            R.string.one_file,
+            R.string.multiple_files,
+            explorerViewModel.explorerElements.count { it.isRegularFile }
+        )
+        displayNumberOfElements(
+            numberOfFoldersText,
+            R.string.one_folder,
+            R.string.multiple_folders,
+            explorerViewModel.explorerElements.count { it.isDirectory }
+        )
+        val totalSize = explorerViewModel.explorerElements.filter { !it.isParentFolder }.sumOf { it.stat.size }
         totalSizeText.text = getString(R.string.total_size, PathUtils.formatSize(totalSize))
-        unselectAll(false)
         displayExplorerElements()
         if (scrollPosition != RecyclerView.NO_POSITION) {
             (recycler_view_explorer.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(scrollPosition, 0)
         }
         loader.isVisible = false
         recycler_view_explorer.isVisible = true
+    }
+
+    private suspend fun setExplorerElements(elements: MutableList<ExplorerElement>, scrollPosition: Int) {
+        // In search mode, elements can contain both a directory and
+        // its child. In this case, the following simple algorithm would count
+        // its size twice. To avoid implementing a more complex and costly
+        // algorithm, we just skip recursion in search mode.
+        if (mapFolders && explorerViewModel.searchQuery.isEmpty()) {
+            withContext(Dispatchers.IO) {
+                elements.filter { !it.isParentFolder }.forEach { element ->
+                    if (element.isDirectory) {
+                        recursiveSetSize(element)
+                    }
+                }
+            }
+        }
+        explorerViewModel.explorerElements = elements
+        explorerViewModel.contentLoaded = true
+        unselectAll(false)
+        displayNewExplorerElements(scrollPosition)
     }
 
     private suspend fun recursiveSetSize(directory: ExplorerElement) {
@@ -417,7 +437,8 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
         }
     }
 
-    protected fun loadContent(scrollOffset: Int = RecyclerView.NO_POSITION) {
+    protected fun loadContent(scrollPosition: Int = RecyclerView.NO_POSITION) {
+        explorerViewModel.contentLoaded = false
         val previousJob = contentLoadingJob
         contentLoadingJob = lifecycleScope.launch {
             previousJob?.cancelAndJoin()
@@ -442,7 +463,7 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
                 }
             } ?: return@launch
             ensureActive()
-            setExplorerElements(elements, scrollOffset)
+            setExplorerElements(elements, scrollPosition)
         }
     }
 
@@ -458,38 +479,6 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
         val view = item.actionView as SearchView
         view.maxWidth = resources.displayMetrics.widthPixels
         view.queryHint = getString(R.string.search_hint)
-        view.setOnQueryTextListener(object : SearchView.OnQueryTextListener {
-            override fun onQueryTextSubmit(query: String?): Boolean {
-                view.clearFocus()
-                return true
-            }
-            override fun onQueryTextChange(query: String): Boolean {
-                if (query.isEmpty()) {
-                    textDirEmpty.setText(R.string.dir_empty)
-                    // During configuration changes, this is called with an
-                    // empty query even if the field is not actually empty. We
-                    // have to re-fetch the query of the newly inflated view
-                    // to make sure it is actually empty.
-                    view.post {
-                        // When expanding the search bar, onQueryTextChange()
-                        // is called with an empty string. To avoid triggering
-                        // a directory refresh, we don't call clearSearch() if
-                        // the viewModel's query is already empty.
-                        if ((menu.findItem(R.id.search).actionView as SearchView).query.isEmpty() && explorerViewModel.searchQuery.isNotEmpty()) {
-                            clearSearch()
-                        }
-                    }
-                } else {
-                    if (explorerViewModel.searchQuery.isEmpty()) {
-                        textDirEmpty.setText(R.string.no_search_results)
-                        saveCurrentScrollPosition()
-                    }
-                    explorerViewModel.searchQuery = query
-                    loadContent(0)
-                }
-                return true
-            }
-        })
         // fix AppCompat bug not triggering the hiding of action menu items
         item.setOnActionExpandListener(object : MenuItem.OnActionExpandListener {
             override fun onMenuItemActionExpand(item: MenuItem): Boolean {
@@ -526,6 +515,33 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
             item.expandActionView()
             view.setQuery(explorerViewModel.searchQuery, false)
         }
+        view.setOnQueryTextListener(object : SearchView.OnQueryTextListener {
+            override fun onQueryTextSubmit(query: String?): Boolean {
+                view.clearFocus()
+                return true
+            }
+            override fun onQueryTextChange(query: String): Boolean {
+                if (query.isEmpty()) {
+                    textDirEmpty.setText(R.string.dir_empty)
+                    // When expanding the search bar, onQueryTextChange() is
+                    // called with an empty string. To avoid triggering a
+                    // directory refresh, we don't call clearSearch() if the
+                    // viewModel's query is already empty.
+                    if (explorerViewModel.searchQuery.isNotEmpty()) {
+                        clearSearch()
+                    }
+                } else {
+                    if (explorerViewModel.searchQuery.isEmpty()) {
+                        // first non-empty query
+                        textDirEmpty.setText(R.string.no_search_results)
+                        saveCurrentScrollPosition()
+                    }
+                    explorerViewModel.searchQuery = query
+                    loadContent(0)
+                }
+                return true
+            }
+        })
     }
 
     private fun displayNumberOfElements(textView: TextView, stringIdSingular: Int, stringIdPlural: Int, count: Int) {
@@ -805,7 +821,7 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
         if (!noItemSelected) {
             if (explorerAdapter.selectedItems.size == 1) {
                 menu.findItem(R.id.rename).isVisible = true
-                if (explorerElements[explorerAdapter.selectedItems.first()].isRegularFile) {
+                if (explorerViewModel.explorerElements[explorerAdapter.selectedItems.first()].isRegularFile) {
                     menu.findItem(R.id.open_as)?.isVisible = true
                     if (usf_open) {
                         menu.findItem(R.id.external_open)?.isVisible = true
@@ -841,17 +857,17 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
                 true
             }
             R.id.rename -> {
-                val explorerElement = explorerElements[explorerAdapter.selectedItems.first()]
+                val explorerElement = explorerViewModel.explorerElements[explorerAdapter.selectedItems.first()]
                 showRenameDialog(explorerElement, explorerElement.name)
                 true
             }
             R.id.open_as -> {
-                showOpenAsDialog(explorerElements[explorerAdapter.selectedItems.first()])
+                showOpenAsDialog(explorerViewModel.explorerElements[explorerAdapter.selectedItems.first()])
                 true
             }
             R.id.external_open -> {
                 if (usf_open){
-                    val explorerElement = explorerElements[explorerAdapter.selectedItems.first()]
+                    val explorerElement = explorerViewModel.explorerElements[explorerAdapter.selectedItems.first()]
                     openWithExternalApp(explorerElement.fullPath, explorerElement.stat.size)
                     unselectAllAsyncMenuUpdate()
                 }
@@ -869,6 +885,11 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
         }
     }
 
+    override fun onPause() {
+        super.onPause()
+        explorerViewModel.wasConfigurationChange = isChangingConfigurations
+    }
+
     override fun onDestroy() {
         super.onDestroy()
         if (!isChangingConfigurations) { //activity won't be recreated
@@ -881,6 +902,10 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
         if (app.isStartingExternalApp) {
             TemporaryFileProvider.instance.wipe()
         }
-        loadContent()
+        val reloadContent = !explorerViewModel.wasConfigurationChange || !explorerViewModel.contentLoaded
+        explorerViewModel.wasConfigurationChange = false
+        if (reloadContent) {
+            loadContent()
+        }
     }
 }

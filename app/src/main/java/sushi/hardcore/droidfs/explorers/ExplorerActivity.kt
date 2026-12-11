@@ -108,7 +108,7 @@ class ExplorerActivity : BaseExplorerActivity() {
     private val pickExportDirectory = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
             contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-            val items = explorerAdapter.selectedItems.map { i -> explorerElements[i] }
+            val items = explorerAdapter.selectedItems.map { i -> explorerViewModel.explorerElements[i] }
             activityScope.launch {
                 val result = fileOperationService.exportFiles(volumeId, items, uri)
                 onTaskResult(result, R.string.export_failed, R.string.success_export)
@@ -278,7 +278,7 @@ class ExplorerActivity : BaseExplorerActivity() {
         if (anyItemSelected && usf_share) {
             var containsDir = false
             for (i in explorerAdapter.selectedItems) {
-                if (explorerElements[i].isDirectory) {
+                if (explorerViewModel.explorerElements[i].isDirectory) {
                     containsDir = true
                     break
                 }
@@ -314,7 +314,7 @@ class ExplorerActivity : BaseExplorerActivity() {
             }
             R.id.cut -> {
                 for (i in explorerAdapter.selectedItems){
-                    itemsToProcess.add(PendingOperationFile.fromExplorerElement(explorerElements[i]))
+                    itemsToProcess.add(PendingOperationFile.fromExplorerElement(explorerViewModel.explorerElements[i]))
                 }
                 currentItemAction = ItemsActions.MOVE
                 unselectAndCancelSearch()
@@ -322,7 +322,7 @@ class ExplorerActivity : BaseExplorerActivity() {
             }
             R.id.copy -> {
                 for (i in explorerAdapter.selectedItems){
-                    itemsToProcess.add(PendingOperationFile.fromExplorerElement(explorerElements[i]))
+                    itemsToProcess.add(PendingOperationFile.fromExplorerElement(explorerViewModel.explorerElements[i]))
                 }
                 currentItemAction = ItemsActions.COPY
                 unselectAndCancelSearch()
@@ -398,7 +398,7 @@ class ExplorerActivity : BaseExplorerActivity() {
                 val dialog = MaterialAlertDialogBuilder(this)
                 dialog.setTitle(R.string.warning)
                 dialog.setPositiveButton(R.string.ok) { _, _ ->
-                    val items = explorerAdapter.selectedItems.map { i -> explorerElements[i] }
+                    val items = explorerAdapter.selectedItems.map { i -> explorerViewModel.explorerElements[i] }
                     activityScope.launch {
                         fileOperationService.removeElements(volumeId, items)?.let { failedItem ->
                             MaterialAlertDialogBuilder(this@ExplorerActivity)
@@ -425,7 +425,7 @@ class ExplorerActivity : BaseExplorerActivity() {
             }
             R.id.share -> {
                 val files = explorerAdapter.selectedItems.map { i ->
-                    explorerElements[i].let {
+                    explorerViewModel.explorerElements[i].let {
                         Pair(it.fullPath, it.stat.size)
                     }
                 }

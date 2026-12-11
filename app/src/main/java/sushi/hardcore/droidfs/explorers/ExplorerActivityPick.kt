@@ -23,12 +23,12 @@ class ExplorerActivityPick : BaseExplorerActivity() {
 
     override fun onExplorerElementClick(position: Int) {
         if (explorerAdapter.selectedItems.isEmpty()) {
-            val fullPath = explorerElements[position].fullPath
+            val fullPath = explorerViewModel.explorerElements[position].fullPath
             when {
-                explorerElements[position].isDirectory -> {
+                explorerViewModel.explorerElements[position].isDirectory -> {
                     changeCurrentDirectory(fullPath)
                 }
-                explorerElements[position].isParentFolder -> {
+                explorerViewModel.explorerElements[position].isParentFolder -> {
                     changeCurrentDirectory(PathUtils.getParentPath(currentDirectoryPath))
                 }
                 else -> {
@@ -62,7 +62,7 @@ class ExplorerActivityPick : BaseExplorerActivity() {
                 val paths = ArrayList<String>()
                 val types = ArrayList<Int>()
                 for (i in explorerAdapter.selectedItems) {
-                    val e = explorerElements[i]
+                    val e = explorerViewModel.explorerElements[i]
                     paths.add(e.fullPath)
                     types.add(e.stat.type)
                 }
