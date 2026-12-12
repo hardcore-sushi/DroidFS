@@ -293,4 +293,5 @@
     <string name="propose_wipe_imported_files">Предлагать уничтожить исходные файлы</string>
     <string name="propose_wipe_imported_files_summary">Предлагать безвозвратно удалить исходные файлы после успешного импорта</string>
     <string name="external_subtitles_help">Внешние субтитры из папки с видеофайлом загружаются автоматически, если их имя совпадает с именем видеофайла (без учёта расширения).\n\nНапример, для видео с именем <b>video.mkv</b> могут быть загружены следующие субтитры:\n— <b>video.srt</b>\n— <b>video.en.vtt</b>\n— <b>video.ru.ttml</b>\n\nПоддерживаемые форматы: <b>srt</b>, <b>vtt</b>, <b>ssa/ass</b>, <b>ttml</b></string>
+    <string name="invalid_regex">Неправильное регулярное выражение</string>
 </resources>
