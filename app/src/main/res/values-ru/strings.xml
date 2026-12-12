@@ -155,6 +155,9 @@
     <string name="open_tree_failed">Проводник файлов не найден. Установите его и повторите попытку.</string>
     <string name="close_volume">Закрыть том</string>
     <string name="sort_by">Сортировка</string>
+    <string name="search">Поиск</string>
+    <string name="search_hint">Поиск имён файлов</string>
+    <string name="no_search_results">Ничего не найдено</string>
     <string name="cut">Вырезать</string>
     <string name="map_folders">Карта папок</string>
     <string name="map_folders_summary">Рекурсивное отображение папок для вычисления их размеров (следует отключать при открытии больших томов)</string>
@@ -289,4 +292,6 @@
     <string name="aspect_ratio">Соотношение сторон:</string>
     <string name="propose_wipe_imported_files">Предлагать уничтожить исходные файлы</string>
     <string name="propose_wipe_imported_files_summary">Предлагать безвозвратно удалить исходные файлы после успешного импорта</string>
+    <string name="external_subtitles_help">Внешние субтитры из папки с видеофайлом загружаются автоматически, если их имя совпадает с именем видеофайла (без учёта расширения).\n\nНапример, для видео с именем <b>video.mkv</b> могут быть загружены следующие субтитры:\n— <b>video.srt</b>\n— <b>video.en.vtt</b>\n— <b>video.ru.ttml</b>\n\nПоддерживаемые форматы: <b>srt</b>, <b>vtt</b>, <b>ssa/ass</b>, <b>ttml</b></string>
+    <string name="invalid_regex">Неправильное регулярное выражение</string>
 </resources>
