@@ -100,7 +100,6 @@
     <string name="loading_msg_change_password">Cambiando contraseña…</string>
     <string name="loading_msg_open">Abriendo volumen…</string>
     <string name="loading_msg_export">Exportando archivos…</string>
-    <string name="query_cursor_null_error_msg">No se puede acceder a este archivo</string>
     <string name="about">Acerca de</string>
     <string name="github">GitHub</string>
     <string name="github_summary">El repositorio de DroidFS en GitHub. Código fuente, documentación, seguimiento de errores…</string>

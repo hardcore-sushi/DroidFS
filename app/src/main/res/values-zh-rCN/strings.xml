@@ -101,7 +101,6 @@
     <string name="loading_msg_change_password">正在更改密码…</string>
     <string name="loading_msg_open">正在开启卷…</string>
     <string name="loading_msg_export">导出文件…</string>
-    <string name="query_cursor_null_error_msg">无法访问文件</string>
     <string name="about">关于</string>
     <string name="github">Github</string>
     <string name="github_summary">DroidFS在Github上的仓库。存有源码，文档以及BUG追踪等</string>

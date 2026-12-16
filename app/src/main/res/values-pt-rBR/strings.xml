@@ -99,7 +99,6 @@
     <string name="loading_msg_change_password">Mudança da senha…</string>
     <string name="loading_msg_open">Abrindo o volume…</string>
     <string name="loading_msg_export">Exportando os arquivos…</string>
-    <string name="query_cursor_null_error_msg">Não foi possível acessar este arquivo</string>
     <string name="about">Sobre</string>
     <string name="github">GitHub</string>
     <string name="github_summary">O repositório do DroidFS no GitHub. Código-fonte, documentação, rastreador de falhas…</string>

@@ -99,7 +99,6 @@
     <string name="loading_msg_change_password">يتم تغيير كلمة المرور…</string>
     <string name="loading_msg_open">جاري فتح المجلد المشفر…</string>
     <string name="loading_msg_export">تصدير الملفات…</string>
-    <string name="query_cursor_null_error_msg">تعذر الوصول إلى هذا الملف</string>
     <string name="about">حول</string>
     <string name="github">GitHub</string>
     <string name="github_summary">مستودع DroidFS على GitHub. شفرة المصدر ، الوثائق ، تعقب الأخطاء…</string>

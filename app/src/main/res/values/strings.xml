@@ -100,7 +100,6 @@
     <string name="loading_msg_change_password">Changing password…</string>
     <string name="loading_msg_open">Opening volume…</string>
     <string name="loading_msg_export">Exporting files…</string>
-    <string name="query_cursor_null_error_msg">Unable to access this file</string>
     <string name="about">About</string>
     <string name="github">GitHub</string>
     <string name="github_summary">The DroidFS repository on GitHub. Source code, documentation, bug tracker…</string>
@@ -305,4 +304,7 @@
     <string name="propose_wipe_imported_files_summary">After importing files, ask whether to wipe them from the source</string>
     <string name="external_subtitles_help">External subtitles from the same directory are automatically loaded if their file name starts with the video file name without its extension.\n\nFor example, the following subtitles could be loaded for a video named <b>video.mkv</b>:\n- <b>video.srt</b>\n- <b>video.en.vtt</b>\n- <b>video.fr.ttml</b>\n\nSupported formats: <b>srt</b>, <b>vtt</b>, <b>ssa/ass</b>, <b>ttml</b></string>
     <string name="invalid_regex">Invalid regular expression</string>
+    <string name="query_failure">failed to query %1$s</string>
+    <string name="rw_open_failure">can\'t open %1$s in read-write mode</string>
+    <string name="write_failed">failed to write to %1$s: %2$d</string>
 </resources>

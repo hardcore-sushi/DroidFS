@@ -101,7 +101,6 @@
     <string name="loading_msg_change_password">משנה סיסמא…</string>
     <string name="loading_msg_open">פותח אמצעי אחסון…</string>
     <string name="loading_msg_export">מייצא קבצים…</string>
-    <string name="query_cursor_null_error_msg">לא הצלחתי לגשת לקובץ הזה.</string>
     <string name="about">אודות</string>
     <string name="github">GitHub</string>
     <string name="github_summary">מאגר DroidFS ב- GitHub. קוד מקור, תיעוד, מעקב אחר באגים…</string>

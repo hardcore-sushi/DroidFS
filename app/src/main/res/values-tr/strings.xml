@@ -100,7 +100,6 @@
     <string name="loading_msg_change_password">Şifre değiştiriliyor…</string>
     <string name="loading_msg_open">Birim açılıyor…</string>
     <string name="loading_msg_export">Dosyalar dışa aktarılıyor…</string>
-    <string name="query_cursor_null_error_msg">Bu dosyaya erişilemiyor</string>
     <string name="about">Hakkında</string>
     <string name="github">GitHub</string>
     <string name="github_summary">DroidFS Github deposu. Kaynak kodu, dokümantasyon, hata izleyici…</string>
