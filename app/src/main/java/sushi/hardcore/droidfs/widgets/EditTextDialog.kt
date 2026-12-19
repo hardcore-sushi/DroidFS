@@ -21,10 +21,10 @@ class EditTextDialog(
         return this
     }
 
-    fun setSelectedText(text: CharSequence): EditTextDialog {
+    fun setSelectedText(text: CharSequence, selectionEnd: Int = text.length): EditTextDialog {
         with (dialogEditText) {
             setText(text)
-            selectAll()
+            setSelection(0, selectionEnd)
         }
         return this
     }

@@ -97,6 +97,15 @@ object PathUtils {
         return stack.joinToString(SEPARATOR.toString(), if (absolute) SEPARATOR.toString() else "")
     }
 
+    fun getBasenameEnd(fileName: String, isDir: Boolean): Int {
+        return if (isDir) {
+            fileName.length
+        } else {
+            val index = fileName.lastIndexOf('.')
+            if (index > 0) index else fileName.length
+        }
+    }
+
     fun getFilenameFromURI(context: Context, uri: Uri): String? {
         var result: String? = null
         if (uri.scheme == "content") {

@@ -485,7 +485,11 @@ class ExplorerActivity : BaseExplorerActivity() {
                         item.overwriteConfirmed = true
                         checkMoveOverwrite(items, callback)
                     }.setNegativeButton(R.string.no) { _, _ ->
-                        EditTextDialog(this, R.string.enter_new_name).setSelectedText(item.name)
+                        EditTextDialog(this, R.string.enter_new_name)
+                            .setSelectedText(
+                                item.name,
+                                PathUtils.getBasenameEnd(item.name, item.isDirectory)
+                            )
                             .onSubmit {
                                 item.dstPath = PathUtils.pathJoin(PathUtils.getParentPath(item.dstPath), it)
                                 checkMoveOverwrite(items, callback)

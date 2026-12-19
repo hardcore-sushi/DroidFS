@@ -742,7 +742,10 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
                     }
                     .setNegativeButton(R.string.no) { _, _ ->
                         EditTextDialog(this, R.string.enter_new_name)
-                            .setSelectedText(items[i].name)
+                            .setSelectedText(
+                                items[i].name,
+                                PathUtils.getBasenameEnd(items[i].name, items[i].isDirectory)
+                            )
                             .onSubmit {
                                 val newDstPath = PathUtils.pathJoin(PathUtils.getParentPath(items[i].dstPath), it)
                                 if (items[i].isDirectory) {
@@ -826,7 +829,10 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
 
     private fun showRenameDialog(element: ExplorerElement, preselectedText: String) {
         EditTextDialog(this, R.string.rename_title)
-            .setSelectedText(preselectedText)
+            .setSelectedText(
+                preselectedText,
+                PathUtils.getBasenameEnd(preselectedText, element.isDirectory)
+            )
             .onSubmit { newName ->
                 if (newName.isEmpty()) {
                     Toast.makeText(this, R.string.error_filename_empty, Toast.LENGTH_SHORT).show()
