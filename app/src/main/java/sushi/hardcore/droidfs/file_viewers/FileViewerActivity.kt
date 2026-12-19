@@ -41,6 +41,7 @@ abstract class FileViewerActivity: BaseActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        encryptedVolume = (application as VolumeManagerApp).volumeManager.getVolume(volumeId) ?: return finish()
         windowInsetsController = WindowInsetsControllerCompat(window, window.decorView)
         windowInsetsController.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
         if (blackBackground) {
@@ -52,9 +53,6 @@ abstract class FileViewerActivity: BaseActivity() {
             fileViewerViewModel.filePath = intent.getStringExtra("path")!!
         }
         originalParentPath = PathUtils.getParentPath(fileViewerViewModel.filePath!!)
-        encryptedVolume = (application as VolumeManagerApp).volumeManager.getVolume(
-            volumeId
-        )!!
         finishOnClose(encryptedVolume)
         viewFile()
     }

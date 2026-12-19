@@ -136,6 +136,13 @@ class CameraActivity : BaseActivity(), SensorOrientationListener.Listener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        encryptedVolume = (application as VolumeManagerApp).volumeManager.getVolume(
+            intent.getIntExtra("volumeId", -1)
+        ) ?: return finish()
+        finishOnClose(encryptedVolume)
+        outputDirectory = intent.getStringExtra("path")!!
+
         binding = ActivityCameraBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
@@ -155,12 +162,6 @@ class CameraActivity : BaseActivity(), SensorOrientationListener.Listener {
             }
             windowInsets
         }
-
-        encryptedVolume = (application as VolumeManagerApp).volumeManager.getVolume(
-            intent.getIntExtra("volumeId", -1)
-        )!!
-        finishOnClose(encryptedVolume)
-        outputDirectory = intent.getStringExtra("path")!!
 
         loadSettings()
         applySettingsUI()
