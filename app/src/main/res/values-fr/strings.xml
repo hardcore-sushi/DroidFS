@@ -160,6 +160,9 @@
     <string name="open_tree_failed">Aucun explorateur de fichiers trouvé. Veuillez en installer un et réessayer.</string>
     <string name="close_volume">Fermer le volume</string>
     <string name="sort_by">Trier par</string>
+    <string name="search">Rechercher</string>
+    <string name="search_hint">Rechercher des fichiers</string>
+    <string name="no_search_results">Aucun résultat</string>
     <string name="cut">Couper</string>
     <string name="map_folders">Analyser les dossiers</string>
     <string name="map_folders_summary">Analyser récursivement les dossiers pour calculer leur taille (à désactiver pour l\'ouverture de gros volumes)</string>
@@ -299,4 +302,6 @@
     <string name="aspect_ratio">Rapport d\'aspect :</string>
     <string name="propose_wipe_imported_files">Proposer d\'effacer les fichiers importés</string>
     <string name="propose_wipe_imported_files_summary">Après l\'importation de fichiers, demander s\'il faut les effacer définitivement de la source</string>
+    <string name="external_subtitles_help">Les sous-titres externes du même répertoire sont automatiquement chargés si leurs noms de fichier commencent par celui de la vidéo sans son extension.\n\nPar exemple, les sous-titres suivants pourraient être chargés pour une vidéo nommée <b>video.mkv</b>:\n- <b>video.srt</b>\n- <b>video.en.vtt</b>\n- <b>video.fr.ttml</b>\n\nFormats supportés: <b>srt</b>, <b>vtt</b>, <b>ssa/ass</b>, <b>ttml</b></string>
+    <string name="invalid_regex">Expression régulière invalide</string>
 </resources>
