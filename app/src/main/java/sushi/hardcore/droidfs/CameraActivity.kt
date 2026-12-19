@@ -171,6 +171,9 @@ class CameraActivity : BaseActivity(), SensorOrientationListener.Listener {
             } else {
                 requestPermissions(arrayOf(Manifest.permission.CAMERA), CAMERA_PERMISSION_REQUEST_CODE)
             }
+            if (isInVideoMode) {
+                requestAudioPermission()
+            }
         } else {
             permissionsGranted = true
         }
@@ -316,9 +319,7 @@ class CameraActivity : BaseActivity(), SensorOrientationListener.Listener {
             isInVideoMode = !isInVideoMode
             if (isInVideoMode) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    if (ActivityCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                        requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), AUDIO_PERMISSION_REQUEST_CODE)
-                    }
+                    requestAudioPermission()
                 }
                 imageCapture?.flashMode = ImageCapture.FLASH_MODE_OFF
             } else {
@@ -373,6 +374,13 @@ class CameraActivity : BaseActivity(), SensorOrientationListener.Listener {
                 MotionEvent.ACTION_MOVE -> scaleGestureDetector.onTouchEvent(event)
                 else -> false
             }
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.M)
+    private fun requestAudioPermission() {
+        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), AUDIO_PERMISSION_REQUEST_CODE)
         }
     }
 
