@@ -380,24 +380,16 @@ class CameraActivity : BaseActivity(), SensorOrientationListener.Listener {
     @RequiresApi(Build.VERSION_CODES.M)
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (grantResults.size == 1) {
-            when (requestCode) {
-                CAMERA_PERMISSION_REQUEST_CODE -> if (grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                    permissionsGranted = true
-                    setupCamera()
-                } else {
-                    MaterialAlertDialogBuilder(this)
-                        .setTitle(R.string.error)
-                        .setMessage(R.string.camera_perm_needed)
-                        .setCancelable(false)
-                        .setPositiveButton(R.string.ok) { _, _ -> finish() }.show()
-                }
-                AUDIO_PERMISSION_REQUEST_CODE -> if (grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                    if (videoCapture != null) {
-                        cameraProvider.unbind(videoCapture)
-                        camera = cameraProvider.bindToLifecycle(this, cameraSelector, videoCapture)
-                    }
-                }
+        if (grantResults.size == 1 && requestCode == CAMERA_PERMISSION_REQUEST_CODE) {
+            if (grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                permissionsGranted = true
+                setupCamera()
+            } else {
+                MaterialAlertDialogBuilder(this)
+                    .setTitle(R.string.error)
+                    .setMessage(R.string.camera_perm_needed)
+                    .setCancelable(false)
+                    .setPositiveButton(R.string.ok) { _, _ -> finish() }.show()
             }
         }
     }
