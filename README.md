@@ -75,7 +75,7 @@ Some available features are considered risky and are therefore disabled by defau
 	<img src="https://fdroid.gitlab.io/artwork/badge/get-it-on.png" width="240">
 </a>
 
-You can download DroidFS from [F-Droid](https://f-droid.org/packages/sushi.hardcore.droidfs), from GitHub [releases](https://github.com/hardcore-sushi/DroidFS/releases), or from IPFS: [local](http://bafybeiecq3jetittpxsbrritawvodmm6zogfgc4zfl5ydbdj3nis4n5ede.ipfs.localhost:8080), [gateway](https://bafybeiecq3jetittpxsbrritawvodmm6zogfgc4zfl5ydbdj3nis4n5ede.ipfs.dweb.link).
+You can download DroidFS from [F-Droid](https://f-droid.org/packages/sushi.hardcore.droidfs), from GitHub [releases](https://github.com/hardcore-sushi/DroidFS/releases), or from IPFS: [local](http://bafybeifpettzxp33s5nsllrsnsy5mjxomvcbleo7imfnzswg2sdjpleujq.ipfs.localhost:8080), [gateway](https://bafybeifpettzxp33s5nsllrsnsy5mjxomvcbleo7imfnzswg2sdjpleujq.ipfs.dweb.link).
 
 APKs are signed with my PGP key available on keyservers:
 

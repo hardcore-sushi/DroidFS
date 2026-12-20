@@ -1,0 +1,8 @@
+- New file search feature with regex support
+- The built-in video player can now load external subtitles
+- Parent folder scroll position is restored when going back
+- Improved file wiping
+- File extension is now excluded from pre-selection in dialogs
+- New french translation
+- Bug fixes
+- Dependencies update
