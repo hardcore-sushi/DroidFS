@@ -170,11 +170,11 @@ class CameraActivity : BaseActivity(), SensorOrientationListener.Listener {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED){
                 permissionsGranted = true
+                if (isInVideoMode) {
+                    requestAudioPermission()
+                }
             } else {
                 requestPermissions(arrayOf(Manifest.permission.CAMERA), CAMERA_PERMISSION_REQUEST_CODE)
-            }
-            if (isInVideoMode) {
-                requestAudioPermission()
             }
         } else {
             permissionsGranted = true
@@ -383,6 +383,9 @@ class CameraActivity : BaseActivity(), SensorOrientationListener.Listener {
         if (grantResults.size == 1 && requestCode == CAMERA_PERMISSION_REQUEST_CODE) {
             if (grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                 permissionsGranted = true
+                if (isInVideoMode) {
+                    requestAudioPermission()
+                }
                 setupCamera()
             } else {
                 MaterialAlertDialogBuilder(this)
