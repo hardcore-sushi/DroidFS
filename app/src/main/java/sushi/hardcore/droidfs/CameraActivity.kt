@@ -29,6 +29,7 @@ import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
+import androidx.camera.core.TorchState
 import androidx.camera.core.UseCase
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.extensions.ExtensionMode
@@ -282,15 +283,13 @@ class CameraActivity : BaseActivity(), SensorOrientationListener.Listener {
         }
         binding.imageFlash.setOnClickListener {
             binding.imageFlash.setImageResource(if (isInVideoMode) {
-                when (imageCapture?.flashMode) {
-                    ImageCapture.FLASH_MODE_ON -> {
+                when (camera?.cameraInfo?.torchState?.value) {
+                    TorchState.ON -> {
                         camera?.cameraControl?.enableTorch(false)
-                        imageCapture?.flashMode = ImageCapture.FLASH_MODE_OFF
                         R.drawable.icon_flash_off
                     }
                     else -> {
                         camera?.cameraControl?.enableTorch(true)
-                        imageCapture?.flashMode = ImageCapture.FLASH_MODE_ON
                         R.drawable.icon_flash_on
                     }
                 }
@@ -318,13 +317,8 @@ class CameraActivity : BaseActivity(), SensorOrientationListener.Listener {
         binding.imageModeSwitch.setOnClickListener {
             cancelTimer()
             isInVideoMode = !isInVideoMode
-            if (isInVideoMode) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    requestAudioPermission()
-                }
-                imageCapture?.flashMode = ImageCapture.FLASH_MODE_OFF
-            } else {
-                imageCapture?.flashMode = ImageCapture.FLASH_MODE_AUTO
+            if (isInVideoMode && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                requestAudioPermission()
             }
             applySettingsUI()
             rebindUseCases()
@@ -337,12 +331,10 @@ class CameraActivity : BaseActivity(), SensorOrientationListener.Listener {
                 false
             } else {
                 binding.imageCameraSwitch.setImageResource(R.drawable.icon_camera_front)
-                if (isInVideoMode) {
-                    //reset flash state
-                    imageCapture?.flashMode = ImageCapture.FLASH_MODE_OFF
-                    binding.imageFlash.setImageResource(R.drawable.icon_flash_off)
-                }
                 true
+            }
+            if (isInVideoMode) {
+                binding.imageFlash.setImageResource(R.drawable.icon_flash_off)
             }
             resolutions = null
             qualities = null
