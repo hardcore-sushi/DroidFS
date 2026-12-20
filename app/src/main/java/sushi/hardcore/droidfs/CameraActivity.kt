@@ -533,6 +533,7 @@ class CameraActivity : BaseActivity(), SensorOrientationListener.Listener {
     }
 
     private fun rebindUseCases(): UseCase {
+        imageCapture?.flashMode = ImageCapture.FLASH_MODE_OFF
         cameraProvider.unbindAll()
         val currentUseCase = (if (isInVideoMode) {
             refreshVideoCapture()
