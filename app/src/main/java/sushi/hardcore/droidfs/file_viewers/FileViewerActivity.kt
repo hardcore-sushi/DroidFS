@@ -88,6 +88,15 @@ abstract class FileViewerActivity: BaseActivity() {
         }
     }
 
+    protected open fun onEachExplorerElement(element: ExplorerElement) {}
+
+    private fun addToPlaylistIfMatching(element: ExplorerElement) {
+        if (element.isRegularFile && (FileTypes.isExtensionType(getFileType(), element.name) || fileViewerViewModel.filePath == element.fullPath)) {
+            fileViewerViewModel.playlist.add(element)
+        }
+        onEachExplorerElement(element)
+    }
+
     protected suspend fun createPlaylist() {
         playlistMutex.withLock {
             if (fileViewerViewModel.currentPlaylistIndex != -1) {
@@ -96,11 +105,9 @@ abstract class FileViewerActivity: BaseActivity() {
             }
             withContext(Dispatchers.IO) {
                 if (sharedPrefs.getBoolean("map_folders", true)) {
-                    encryptedVolume.recursiveMapFiles(originalParentPath)
+                    encryptedVolume.recursiveWalk(originalParentPath, ::addToPlaylistIfMatching)
                 } else {
-                    encryptedVolume.readDir(originalParentPath)
-                }?.filterTo(fileViewerViewModel.playlist) { e ->
-                    e.isRegularFile && (FileTypes.isExtensionType(getFileType(), e.name) || fileViewerViewModel.filePath == e.fullPath)
+                    encryptedVolume.readDir(originalParentPath)?.forEach(::addToPlaylistIfMatching)
                 }
                 val sortOrder = intent.getStringExtra("sortOrder") ?: "name"
                 val foldersFirst = sharedPrefs.getBoolean("folders_first", true)

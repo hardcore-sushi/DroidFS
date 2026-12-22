@@ -243,15 +243,13 @@ abstract class EncryptedVolume: Observable<EncryptedVolume.Observer>() {
         }
     }
 
-    fun recursiveMapFiles(rootPath: String): MutableList<ExplorerElement>? {
-        val result = mutableListOf<ExplorerElement>()
-        val explorerElements = readDir(rootPath) ?: return null
-        result.addAll(explorerElements)
+    fun recursiveWalk(rootPath: String, action: (ExplorerElement) -> Unit) {
+        val explorerElements = readDir(rootPath) ?: return
         for (e in explorerElements) {
+            action(e)
             if (e.isDirectory) {
-                result.addAll(recursiveMapFiles(e.fullPath) ?: return null)
+                recursiveWalk(e.fullPath, action)
             }
         }
-        return result
     }
 }

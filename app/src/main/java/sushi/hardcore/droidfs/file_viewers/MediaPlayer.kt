@@ -5,7 +5,6 @@ import androidx.annotation.OptIn
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
-import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
@@ -14,7 +13,9 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import sushi.hardcore.droidfs.R
 import java.io.File
 
@@ -31,31 +32,7 @@ abstract class MediaPlayer: FileViewerActivity() {
     abstract fun bindPlayer(player: ExoPlayer)
     abstract fun onNewFileName(fileName: String)
     protected open fun onVideoSizeChanged(width: Int, height: Int) {}
-
-    private fun findSubtitles(file: File): List<MediaItem.SubtitleConfiguration> {
-        val mediaBaseName = file.nameWithoutExtension
-        val subtitles = mutableListOf<MediaItem.SubtitleConfiguration>()
-        for (e in (encryptedVolume.readDir(originalParentPath) ?: return emptyList())) {
-            if (!e.isRegularFile) continue
-            val mimeType = when (e.name.substringAfterLast('.', "").lowercase()) {
-                "srt" -> MimeTypes.APPLICATION_SUBRIP
-                "vtt" -> MimeTypes.TEXT_VTT
-                "ass", "ssa" -> MimeTypes.TEXT_SSA
-                "ttml" -> MimeTypes.APPLICATION_TTML
-                else -> continue
-            }
-            val base = e.name.substringBeforeLast('.')
-            if (base.equals(mediaBaseName, true) || base.startsWith("$mediaBaseName.", true)) {
-                subtitles.add(
-                    MediaItem.SubtitleConfiguration.Builder(EncryptedVolumeDataSource.getUriFor(e.fullPath))
-                        .setMimeType(mimeType)
-                        .setLabel(e.name)
-                        .build()
-                )
-            }
-        }
-        return subtitles
-    }
+    protected open fun getSubtitles(file: File): List<MediaItem.SubtitleConfiguration> = emptyList()
 
     private fun createMediaSource(filePath: String): MediaSource {
         val file = File(filePath)
@@ -65,7 +42,7 @@ abstract class MediaPlayer: FileViewerActivity() {
             MediaItem.Builder()
                 .setUri(EncryptedVolumeDataSource.getUriFor(filePath))
                 .setMediaMetadata(MediaMetadata.Builder().setTitle(file.name).build())
-                .setSubtitleConfigurations(findSubtitles(file)).build()
+                .setSubtitleConfigurations(getSubtitles(file)).build()
         )
     }
 
@@ -75,9 +52,14 @@ abstract class MediaPlayer: FileViewerActivity() {
         player.addMediaSource(createMediaSource(fileViewerViewModel.filePath!!))
         lifecycleScope.launch {
             createPlaylist()
-            fileViewerViewModel.playlist.forEachIndexed { index, e ->
-                if (index != fileViewerViewModel.currentPlaylistIndex) {
-                    player.addMediaSource(index, createMediaSource(e.fullPath))
+            withContext(Dispatchers.Default) {
+                fileViewerViewModel.playlist.forEachIndexed { index, e ->
+                    if (index != fileViewerViewModel.currentPlaylistIndex) {
+                        val mediaSource = createMediaSource(e.fullPath)
+                        withContext(Dispatchers.Main) {
+                            player.addMediaSource(index, mediaSource)
+                        }
+                    }
                 }
             }
         }

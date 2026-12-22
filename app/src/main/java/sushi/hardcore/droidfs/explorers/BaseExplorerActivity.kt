@@ -232,13 +232,26 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
         }
     }
 
-    private fun startFileViewer(cls: Class<*>, filePath: String) {
-        val intent = Intent(this, cls).apply {
+    private fun startFileViewer(intent: Intent, filePath: String) {
+        startActivity(intent.apply {
             putExtra("path", filePath)
             putExtra("volumeId", volumeId)
             putExtra("sortOrder", sortOrderValues[currentSortOrderIndex])
-        }
-        startActivity(intent)
+        })
+    }
+
+    private fun startFileViewer(cls: Class<*>, filePath: String) {
+        startFileViewer(Intent(this, cls), filePath)
+    }
+
+    private fun startVideoPlayer(filePath: String) {
+        startFileViewer(
+            VideoPlayer.buildStartActivityIntent(
+                this,
+                filePath,
+                explorerAdapter.explorerElements
+            ), filePath
+        )
     }
 
     protected fun onExportFailed(errorResId: Int) {
@@ -283,7 +296,7 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
             .setSingleChoiceItems(adapter, -1) { dialog, which ->
                 when (adapter.getItem(which)) {
                     "image" -> startFileViewer(ImageViewer::class.java, path)
-                    "video" -> startFileViewer(VideoPlayer::class.java, path)
+                    "video" -> startVideoPlayer(path)
                     "audio" -> startFileViewer(AudioPlayer::class.java, path)
                     "pdf" -> startFileViewer(PdfViewer::class.java, path)
                     "text" -> startFileViewer(TextEditor::class.java, path)
@@ -349,7 +362,7 @@ open class BaseExplorerActivity : BaseActivity(), ExplorerElementAdapter.Listene
                     startFileViewer(ImageViewer::class.java, fullPath)
                 }
                 FileTypes.isVideo(fullPath) -> {
-                    startFileViewer(VideoPlayer::class.java, fullPath)
+                    startVideoPlayer(fullPath)
                 }
                 FileTypes.isText(fullPath) -> {
                     startFileViewer(TextEditor::class.java, fullPath)

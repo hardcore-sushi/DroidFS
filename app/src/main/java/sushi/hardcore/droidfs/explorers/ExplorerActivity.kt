@@ -57,7 +57,7 @@ class ExplorerActivity : BaseExplorerActivity() {
                                         OperationFile(paths[i], types[i], PathUtils.pathJoin(currentDirectoryPath, File(paths[i]).name))
                                     )
                                     if (types[i] == Stat.S_IFDIR) {
-                                        srcEncryptedVolume.recursiveMapFiles(paths[i])?.forEach {
+                                        srcEncryptedVolume.recursiveWalk(paths[i]) {
                                             operationFiles.add(
                                                 OperationFile.fromExplorerElement(
                                                     it,
@@ -336,8 +336,8 @@ class ExplorerActivity : BaseExplorerActivity() {
                                 it.setDstPath(PathUtils.pathJoin(currentDirectoryPath, it.name))
                             }.toMutableList()
                             itemsToProcess.filter { it.isDirectory }.forEach { dir ->
-                                items.addAll(
-                                    encryptedVolume.recursiveMapFiles(dir.srcPath)!!.map {
+                                encryptedVolume.recursiveWalk(dir.srcPath) {
+                                    items.add(
                                         OperationFile.fromExplorerElement(
                                             it,
                                             PathUtils.pathJoin(
@@ -345,8 +345,8 @@ class ExplorerActivity : BaseExplorerActivity() {
                                                 PathUtils.getRelativePath(PathUtils.getParentPath(dir.srcPath), it.fullPath)
                                             )
                                         )
-                                    }
-                                )
+                                    )
+                                }
                             }
                             return items
                         }
